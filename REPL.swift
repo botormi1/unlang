@@ -86,7 +86,7 @@ private func readKey() -> TerminalKey {
     }
 }
 
-func cellWidth(_ character: Character) -> Int {
+private func cellWidth(_ character: Character) -> Int {
     character.unicodeScalars.reduce(0) { width, scalar in
         width + max(0, Int(wcwidth(Int32(scalar.value))))
     }
@@ -183,6 +183,7 @@ private struct EntryEditor {
 }
 
 func runREPL(evaluate: (String) -> Void) throws {
+    _ = setlocale(LC_CTYPE, "")
     var savedTerminal = termios()
     guard tcgetattr(STDIN_FILENO, &savedTerminal) == 0 else { throw POSIXError(.ENOTTY) }
     var editingTerminal = savedTerminal

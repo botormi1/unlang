@@ -23,16 +23,9 @@ if [ "$status" -ne 1 ] || [ -s "$work_dir/actual" ]; then
     printf '%s\n' 'Expected the diagnostic example to fail with status 1 and no standard output.' >&2
     exit 1
 fi
-cat > "$work_dir/expected" <<'DIAGNOSTIC'
-Error: Expected a number or '(' after '+', but found '.'.
- --> examples/missing-operand.unlang:1:5
-  |
-1 | 2 + .
-  |     ^
-  = Try replacing the marked character with a number, such as 3.
-DIAGNOSTIC
+printf '%s\n' "Error:examples/missing-operand.unlang:1:5: Expected a number or '(' after '+', but found '.'." > "$work_dir/expected"
 diff -u "$work_dir/expected" "$work_dir/diagnostic"
-printf '%s\n' 'Installed unlang reported the expected message, source line, and caret.'
+printf '%s\n' 'Installed unlang reported the expected one-line diagnostic.'
 
 vscode_app_cli='/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code'
 if command -v code >/dev/null 2>&1; then

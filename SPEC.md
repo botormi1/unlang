@@ -58,17 +58,12 @@ Use `unlang path/to/script.unlang` to read a file or `unlang -` to read standard
 Run `unlang examples/missing-operand.unlang` to see how Unlang reports the unexpected `.` in `2 + .`.
 
 ```text
-Error: Expected a number or '(' after '+', but found '.'.
- --> examples/missing-operand.unlang:1:5
-  |
-1 | 2 + .
-  |     ^
-  = Try replacing the marked character with a number, such as 3.
+Error:examples/missing-operand.unlang:1:5: Expected a number or '(' after '+', but found '.'.
 ```
 
-The message comes first, followed by the source name, line, and column. The caret marks the unexpected input or where to insert missing input. For example, `2 +` reports that it found the end of the line. A missing value before a comment is marked at the start of the comment. Lines and columns start at 1. Columns count Swift `Character` values. A tab counts as one source column and displays as four spaces in the excerpt.
+Each source error is one line with `Error:`, the file path when available, the line and column, and the message. Lines and columns start at 1. Columns count Swift `Character` values, so a tab counts as one column. For example, `2 +` reports that it found the end of the line. A missing value before a comment is reported at the start of the comment.
 
-File diagnostics use the path passed to `unlang`. Standard input diagnostics use `<stdin>`, and the prompt uses `<repl>` with line numbers relative to the current entry. The parser reports the first syntax error in source order, including unexpected characters. Invisible characters are identified by Unicode code point, such as `U+00A0` for a no-break space. Arithmetic errors point to the operator that failed, or to the entire literal if it is out of range.
+File diagnostics use the path passed to `unlang`. Standard input and prompt errors use `Error:line:column: message`, with prompt line numbers relative to the current entry. The parser reports the first syntax error in source order, including unexpected characters. Invisible characters are identified by Unicode code point, such as `U+00A0` for a no-break space. Arithmetic errors give the location of the operator that failed or the start of an out-of-range literal.
 
 Unlang tokenizes and parses the entire script before executing an instruction. Compare these two scripts by running them separately.
 

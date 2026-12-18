@@ -3,7 +3,7 @@ import Foundation
 
 enum ExpectedError {
     case exact(String)
-    case diagnostic(line: Int, columns: Range<Int>, displayColumn: Int? = nil, precedingTrace: String = "")
+    case diagnostic(line: Int, column: Int, precedingTrace: String = "")
     case nonEmpty
 }
 
@@ -82,22 +82,16 @@ func check(_ test: TestCase, result: CommandResult) -> Bool {
     switch test.stderr {
     case .exact(let expected):
         stderrMatches = compare("stderr", actual: result.stderr, expected: expected, caseName: test.name)
-    case .diagnostic(let line, let columns, let displayColumn, let precedingTrace):
+    case .diagnostic(let line, let column, let precedingTrace):
         let path = test.arguments.last ?? ""
-        let source = path == "-" ? "<stdin>" : path
+        let file = path == "-" ? "" : path + ":"
+        let prefix = "\(precedingTrace)Error:\(file)\(line):\(column): "
         let actual = String(decoding: result.stderr, as: UTF8.self)
-        let lines = actual.dropFirst(precedingTrace.count).split(separator: "\n")
-        let gutter = String(repeating: " ", count: String(line).count)
-        let indent = String(repeating: " ", count: (displayColumn ?? columns.lowerBound) - 1)
-        let underline = String(repeating: "~", count: max(0, columns.count - 1))
-        let location = " --> \(source):\(line):\(columns.lowerBound)"
-        let caret = "\(gutter) | \(indent)^\(underline)"
-        stderrMatches = actual.hasPrefix(precedingTrace) && (5...6).contains(lines.count) &&
-            lines[0].hasPrefix("Error: ") && lines[1] == location &&
-            lines[2] == "\(gutter) |" && lines[3].hasPrefix("\(line) | ") && lines[4] == caret &&
-            (lines.count == 5 || lines[5].hasPrefix("\(gutter) = "))
+        let message = actual.dropFirst(prefix.count)
+        stderrMatches = actual.hasPrefix(prefix) && message.last == "\n" &&
+            !message.dropLast().isEmpty && !message.dropLast().contains(where: \.isNewline)
         if !stderrMatches {
-            report("\(test.name): expected a diagnostic with location \(String(reflecting: location)) and caret \(String(reflecting: caret)), got \(String(reflecting: actual))\n")
+            report("\(test.name): expected \(String(reflecting: prefix)) followed by one message, got \(String(reflecting: actual))\n")
         }
     case .nonEmpty:
         stderrMatches = !result.stderr.isEmpty
@@ -228,13 +222,13 @@ func checkInteractiveREPL(_ executable: URL) throws {
     try redrawInPlace("\r\u{1B}[J" + emptyPrompt)
 
     try type("  \r1 / 0\r")
-    try expect("Error: Cannot divide by zero.\r\n --> <repl>:1:3\r\n  |\r\n1 | 1 / 0\r\n  |   ^\r\n")
+    try expect("Error:1:3: Cannot divide by zero.\r\n")
     try type("2 + .\r")
-    try expect("Error: Expected a number or '(' after '+', but found '.'.\r\n --> <repl>:1:5\r\n  |\r\n1 | 2 + .\r\n  |     ^\r\n")
+    try expect("Error:1:5: Expected a number or '(' after '+', but found '.'.\r\n")
     try type("2 + |\r")
-    try expect("Error: Expected a number or '(' after '+', but found '|'.\r\n --> <repl>:1:5\r\n  |\r\n1 | 2 + |\r\n  |     ^\r\n")
+    try expect("Error:1:5: Expected a number or '(' after '+', but found '|'.\r\n")
     try type("2 +\r")
-    try expect("Error: Expected a number or '(' after '+', but found end of line.\r\n --> <repl>:1:4\r\n  |\r\n1 | 2 +\r\n  |    ^\r\n")
+    try expect("Error:1:4: Expected a number or '(' after '+', but found end of line.\r\n")
     try type("8\r")
     try result(8)
     try type(".quit\r")
@@ -265,6 +259,7 @@ func testCases(in work: URL) throws -> [TestCase] {
     let nestedTooDeep = work.appendingPathComponent("nested-too-deep.unlang")
     let laterInvalidCharacter = work.appendingPathComponent("later-invalid-character.unlang")
     let controlCharacter = work.appendingPathComponent("control-character.unlang")
+    let pathWithLineBreak = work.appendingPathComponent("two\nlines.unlang")
     try Data().write(to: empty)
     try Data(":: a comment\r\n\t0\t+\t0\t|\tprint\r\n\r\nprint\r\n9 | print".utf8).write(to: lineEndings)
     try Data("7 | print:: zażółć gęślą jaźń".utf8).write(to: commentAtEOF)
@@ -274,6 +269,7 @@ func testCases(in work: URL) throws -> [TestCase] {
     try Data("print 5".utf8).write(to: extraNumber)
     try Data("2 + |\n.\n".utf8).write(to: laterInvalidCharacter)
     try Data("2 + \u{001B}".utf8).write(to: controlCharacter)
+    try Data("2 + .".utf8).write(to: pathWithLineBreak)
     let nested = String(repeating: "(", count: 257) + "1" + String(repeating: ")", count: 257)
     try Data(nested.utf8).write(to: nestedTooDeep)
 
@@ -345,75 +341,75 @@ func testCases(in work: URL) throws -> [TestCase] {
             name: "missing closing parenthesis prevents all execution",
             arguments: ["tests/fixtures/group-missing-close.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 2, columns: 7..<7)
+            stderr: .diagnostic(line: 2, column: 7)
         ),
         TestCase(
             name: "empty group requires an operand",
             arguments: ["tests/fixtures/group-empty.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 1, columns: 6..<7)
+            stderr: .diagnostic(line: 1, column: 6)
         ),
         TestCase(
             name: "extra closing parenthesis is rejected",
             arguments: ["tests/fixtures/group-extra-close.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 1, columns: 8..<9)
+            stderr: .diagnostic(line: 1, column: 8)
         ),
         TestCase(
             name: "group can evaluate to a zero divisor",
             arguments: ["tests/fixtures/group-zero-divisor.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 1, columns: 3..<4)
+            stderr: .diagnostic(line: 1, column: 3)
         ),
         TestCase(
             name: "dividing the minimum by negative one reports overflow",
             arguments: ["tests/fixtures/group-division-overflow.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 1, columns: 31..<32)
+            stderr: .diagnostic(line: 1, column: 31)
         ),
         TestCase(
             name: "multiplying by a negative factor can go below the minimum",
             arguments: ["tests/fixtures/group-product-overflow.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 1, columns: 21..<22)
+            stderr: .diagnostic(line: 1, column: 21)
         ),
         TestCase(
             name: "adding a negative group can go below the minimum",
             arguments: ["tests/fixtures/group-sum-overflow.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 1, columns: 29..<30)
+            stderr: .diagnostic(line: 1, column: 29)
         ),
         TestCase(
             name: "subtracting a negative group can exceed the maximum",
             arguments: ["tests/fixtures/group-difference-overflow.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 1, columns: 21..<22)
+            stderr: .diagnostic(line: 1, column: 21)
         ),
         TestCase(
             name: "missing divisor prevents all execution",
             arguments: ["tests/fixtures/division-missing-operand.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 2, columns: 5..<6)
+            stderr: .diagnostic(line: 2, column: 5)
         ),
         TestCase(
             name: "division by zero in a discarded expression stops execution",
             arguments: ["tests/fixtures/division-by-zero.unlang"],
             status: 1,
             stdout: "7\n",
-            stderr: .diagnostic(line: 2, columns: 7..<8)
+            stderr: .diagnostic(line: 2, column: 7)
         ),
         TestCase(
             name: "missing subtraction operand prevents all execution",
             arguments: ["tests/fixtures/subtraction-missing-operand.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 2, columns: 5..<6)
+            stderr: .diagnostic(line: 2, column: 5)
         ),
         TestCase(
             name: "subtraction accepts the minimum and stops on the first out-of-range difference",
             arguments: ["tests/fixtures/subtraction-overflow.unlang"],
             status: 1,
             stdout: "-9223372036854775808\n",
-            stderr: .diagnostic(line: 2, columns: 29..<30)
+            stderr: .diagnostic(line: 2, column: 29)
         ),
         TestCase(name: "empty file", arguments: [empty.path]),
         TestCase(name: "comment-only file", arguments: ["tests/fixtures/comment-only.unlang"]),
@@ -423,82 +419,49 @@ func testCases(in work: URL) throws -> [TestCase] {
             name: "CRLF advances one line and a tab occupies one column",
             arguments: [crlfError.path],
             status: 1,
-            stderr: .diagnostic(line: 2, columns: 6..<7, displayColumn: 9)
+            stderr: .diagnostic(line: 2, column: 6)
         ),
         TestCase(
             name: "missing operand at the end of input marks an insertion point",
             arguments: [missingAtEOF.path],
             status: 1,
-            stderr: .exact("""
-                Error: Expected a number or '(' after '+', but found end of line.
-                 --> \(missingAtEOF.path):1:4
-                  |
-                1 | 2 +
-                  |    ^
-                  = Add a value at the caret, such as 3.
-
-                """)
+            stderr: .exact("Error:\(missingAtEOF.path):1:4: Expected a number or '(' after '+', but found end of line.\n")
         ),
         TestCase(
             name: "an invisible character is identified by name and code point",
             arguments: [noBreakSpace.path],
             status: 1,
-            stderr: .exact("""
-                Error: Expected end of line after the instruction, but found U+00A0 (no-break space).
-                 --> \(noBreakSpace.path):1:10
-                  |
-                1 | 5 | print\u{00A0}
-                  |          ^
-                  = Replace the no-break space with a regular space.
-
-                """)
+            stderr: .exact("Error:\(noBreakSpace.path):1:10: Expected end of line after the instruction, but found U+00A0 (no-break space).\n")
         ),
         TestCase(
             name: "unexpected numbers are shown as source text",
             arguments: [extraNumber.path],
             status: 1,
-            stderr: .exact("""
-                Error: Expected end of line after the instruction, but found '5'.
-                 --> \(extraNumber.path):1:7
-                  |
-                1 | print 5
-                  |       ^
-
-                """)
+            stderr: .exact("Error:\(extraNumber.path):1:7: Expected end of line after the instruction, but found '5'.\n")
         ),
         TestCase(
             name: "an earlier syntax error gets reported before an invalid character on the next line",
             arguments: [laterInvalidCharacter.path],
             status: 1,
-            stderr: .exact("""
-                Error: Expected a number or '(' after '+', but found '|'.
-                 --> \(laterInvalidCharacter.path):1:5
-                  |
-                1 | 2 + |
-                  |     ^
-                  = Add a value at the caret, such as 3.
-
-                """)
+            stderr: .exact("Error:\(laterInvalidCharacter.path):1:5: Expected a number or '(' after '+', but found '|'.\n")
         ),
         TestCase(
-            name: "control characters are displayed as text under the correct caret",
+            name: "control characters are identified by Unicode code point",
             arguments: [controlCharacter.path],
             status: 1,
-            stderr: .exact("""
-                Error: Expected a number or '(' after '+', but found U+001B.
-                 --> \(controlCharacter.path):1:5
-                  |
-                1 | 2 + \\u{1B}
-                  |     ^~~~~~
-                  = Try replacing the marked character with a number, such as 3.
-
-                """)
+            stderr: .exact("Error:\(controlCharacter.path):1:5: Expected a number or '(' after '+', but found U+001B.\n")
+        ),
+        TestCase(
+            name: "line breaks in file paths are escaped in the diagnostic",
+            arguments: [pathWithLineBreak.path],
+            status: 1,
+            stderr: .exact("Error:\(work.path)/two\\u{A}lines.unlang:1:5: Expected a number or '(' after '+', but found '.'.\n")
         ),
         TestCase(
             name: "nesting limit points to the opening parenthesis that exceeded it",
             arguments: [nestedTooDeep.path],
             status: 1,
-            stderr: .diagnostic(line: 1, columns: 257..<258)
+            stderr: .diagnostic(line: 1, column: 257)
         ),
         TestCase(name: "discarded literal and sum", arguments: ["tests/fixtures/discard.unlang"]),
         TestCase(
@@ -510,100 +473,100 @@ func testCases(in work: URL) throws -> [TestCase] {
             name: "oversized literal",
             arguments: ["tests/fixtures/oversized-literal.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 1, columns: 1..<20)
+            stderr: .diagnostic(line: 1, column: 1)
         ),
         TestCase(
             name: "discarded sum overflows and stops execution",
             arguments: ["tests/fixtures/discarded-overflow.unlang"],
             status: 1,
             stdout: "7\n",
-            stderr: .diagnostic(line: 4, columns: 21..<22)
+            stderr: .diagnostic(line: 4, column: 21)
         ),
         TestCase(
             name: "missing operand prevents all execution",
             arguments: ["tests/fixtures/missing-operand.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 4, columns: 5..<5)
+            stderr: .diagnostic(line: 4, column: 5)
         ),
         TestCase(
             name: "missing multiplication operand prevents all execution",
             arguments: ["tests/fixtures/multiplication-missing-operand.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 2, columns: 5..<6)
+            stderr: .diagnostic(line: 2, column: 5)
         ),
         TestCase(
             name: "discarded product overflows and stops execution",
             arguments: ["tests/fixtures/multiplication-overflow.unlang"],
             status: 1,
             stdout: "7\n",
-            stderr: .diagnostic(line: 2, columns: 21..<22)
+            stderr: .diagnostic(line: 2, column: 21)
         ),
         TestCase(
             name: "sum of a number and a product checks overflow",
             arguments: ["tests/fixtures/mixed-arithmetic-overflow.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 1, columns: 21..<22)
+            stderr: .diagnostic(line: 1, column: 21)
         ),
         TestCase(
             name: "missing operand after a later '*' prevents all execution",
             arguments: ["tests/fixtures/chained-multiplication-missing-operand.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 2, columns: 9..<10)
+            stderr: .diagnostic(line: 2, column: 9)
         ),
         TestCase(
             name: "chained multiplication checks each running product for overflow",
             arguments: ["tests/fixtures/chained-multiplication-overflow.unlang"],
             status: 1,
             stdout: "7\n",
-            stderr: .diagnostic(line: 2, columns: 25..<26)
+            stderr: .diagnostic(line: 2, column: 25)
         ),
         TestCase(
             name: "unknown word prevents all execution",
             arguments: ["tests/fixtures/unknown-word.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 4, columns: 1..<5)
+            stderr: .diagnostic(line: 4, column: 1)
         ),
         TestCase(
             name: "a separated minus and greater-than sign is invalid",
             arguments: ["tests/fixtures/broken-arrow.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 1, columns: 5..<6)
+            stderr: .diagnostic(line: 1, column: 5)
         ),
         TestCase(
             name: "the former print arrow is rejected",
             arguments: ["tests/fixtures/removed-arrow.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 1, columns: 4..<5)
+            stderr: .diagnostic(line: 1, column: 4)
         ),
         TestCase(
             name: "missing print after pipe",
             arguments: ["tests/fixtures/missing-print.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 1, columns: 4..<4)
+            stderr: .diagnostic(line: 1, column: 4)
         ),
         TestCase(
             name: "missing print on continuation reports the pipe line and prevents execution",
             arguments: ["tests/fixtures/continuation-missing-print.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 3, columns: 4..<4)
+            stderr: .diagnostic(line: 3, column: 4)
         ),
         TestCase(
             name: "leading pipe after a blank line is invalid",
             arguments: ["tests/fixtures/continuation-after-blank-line.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 3, columns: 3..<4)
+            stderr: .diagnostic(line: 3, column: 3)
         ),
         TestCase(
             name: "overflow in a continued instruction reports the expression line",
             arguments: ["tests/fixtures/continuation-overflow.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 1, columns: 21..<22)
+            stderr: .diagnostic(line: 1, column: 21)
         ),
         TestCase(
             name: "single colon",
             arguments: ["tests/fixtures/single-colon.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 1, columns: 1..<2)
+            stderr: .diagnostic(line: 1, column: 1)
         ),
         TestCase(
             name: "chained addition",
@@ -614,13 +577,13 @@ func testCases(in work: URL) throws -> [TestCase] {
             name: "missing operand at the end of a chain prevents all execution",
             arguments: ["tests/fixtures/chained-addition-missing-operand.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 2, columns: 9..<10)
+            stderr: .diagnostic(line: 2, column: 9)
         ),
         TestCase(
             name: "chained addition checks the running total for overflow",
             arguments: ["tests/fixtures/chained-addition-overflow.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 1, columns: 25..<26)
+            stderr: .diagnostic(line: 1, column: 25)
         ),
         TestCase(
             name: "stdin runs as a script with the standard file grammar",
@@ -633,7 +596,7 @@ func testCases(in work: URL) throws -> [TestCase] {
             arguments: ["-"],
             input: "tests/fixtures/stdin-syntax-error.unlang",
             status: 1,
-            stderr: .diagnostic(line: 2, columns: 5..<5)
+            stderr: .diagnostic(line: 2, column: 5)
         ),
         TestCase(
             name: "stdin does not require a final newline or echo bare expressions",
@@ -691,19 +654,19 @@ func testCases(in work: URL) throws -> [TestCase] {
             arguments: ["--trace", "tests/fixtures/discarded-overflow.unlang"],
             status: 1,
             stdout: "7\n",
-            stderr: .diagnostic(line: 4, columns: 21..<22, precedingTrace: "[trace] line 1: 7 (printing)\n")
+            stderr: .diagnostic(line: 4, column: 21, precedingTrace: "[trace] line 1: 7 (printing)\n")
         ),
         TestCase(
             name: "parse error produces no execution trace",
             arguments: ["--trace", "tests/fixtures/missing-operand.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 4, columns: 5..<5)
+            stderr: .diagnostic(line: 4, column: 5)
         ),
         TestCase(
             name: "lex error produces no execution trace",
             arguments: ["--trace", "tests/fixtures/unknown-word.unlang"],
             status: 1,
-            stderr: .diagnostic(line: 4, columns: 1..<5)
+            stderr: .diagnostic(line: 4, column: 1)
         ),
         TestCase(name: "trace without a source argument", arguments: ["--trace"], status: 1, stderr: usage),
         TestCase(name: "unknown flag", arguments: ["--verbose"], status: 1, stderr: usage),

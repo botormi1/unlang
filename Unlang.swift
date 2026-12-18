@@ -72,7 +72,6 @@ struct SourceError: Error {
     let code: DiagnosticCode
     let span: SourceSpan
     let message: String
-    var hint: String? = nil
 }
 
 func describeCharacter(_ character: Character) -> String {
@@ -212,15 +211,10 @@ struct LocatedInstruction {
     let instruction: Instruction
 }
 
-func expected(_ expectation: String, found token: Token?, at lineEnd: SourceSpan, code: DiagnosticCode,
-              hint: String? = nil) -> SourceError {
+func expected(_ expectation: String, found token: Token?, at lineEnd: SourceSpan, code: DiagnosticCode) -> SourceError {
     let found = token?.kind.description ?? "end of line"
-    var nextStep = hint
-    if case .invalidCharacter("\u{00A0}")? = token?.kind {
-        nextStep = "Replace the no-break space with a regular space."
-    }
     return SourceError(code: code, span: token?.span ?? lineEnd,
-                       message: "Expected \(expectation), but found \(found).", hint: nextStep)
+                       message: "Expected \(expectation), but found \(found).")
 }
 
 func parseFactor(from remaining: inout ArraySlice<Token>, lineEnd: SourceSpan, depth: Int, after: String?) throws -> Factor {
@@ -238,22 +232,12 @@ func parseFactor(from remaining: inout ArraySlice<Token>, lineEnd: SourceSpan, d
         let expression = try parseExpression(from: &remaining, lineEnd: lineEnd, depth: depth + 1, after: "(")
         let close = remaining.popFirst()
         guard case .rightParen? = close?.kind else {
-            throw expected("')' to close the group", found: close, at: lineEnd, code: .expectedClosingParenthesis,
-                           hint: close == nil ? "Add ')' at the caret to close the group." : nil)
+            throw expected("')' to close the group", found: close, at: lineEnd, code: .expectedClosingParenthesis)
         }
         return .group(expression)
     default:
         let context = after.map { " after '\($0)'" } ?? ""
-        let hint: String?
-        switch next?.kind {
-        case .invalidCharacter:
-            hint = "Try replacing the marked character with a number, such as 3."
-        case nil, .pipe, .rightParen:
-            hint = "Add a value at the caret, such as 3."
-        default:
-            hint = nil
-        }
-        throw expected("a number or '('\(context)", found: next, at: lineEnd, code: .expectedOperand, hint: hint)
+        throw expected("a number or '('\(context)", found: next, at: lineEnd, code: .expectedOperand)
     }
 }
 
@@ -412,13 +396,9 @@ func writeError(_ message: String) {
     FileHandle.standardError.write(Data("\(message)\n".utf8))
 }
 
-func sourceForDisplay(_ text: String) -> String {
+func diagnosticPath(_ path: String) -> String {
     var display = ""
-    for scalar in text.unicodeScalars {
-        if scalar == "\t" {
-            display += "    "
-            continue
-        }
+    for scalar in path.unicodeScalars {
         switch scalar.properties.generalCategory {
         case .control, .format, .lineSeparator, .paragraphSeparator:
             display += "\\u{\(String(scalar.value, radix: 16, uppercase: true))}"
@@ -429,33 +409,14 @@ func sourceForDisplay(_ text: String) -> String {
     return display
 }
 
-func writeSourceError(_ error: Error, source: String, sourceName: String) {
+func writeSourceError(_ error: Error, path: String?) {
     guard let diagnostic = error as? SourceError else {
         writeError(error.localizedDescription)
         return
     }
     let span = diagnostic.span
-    let line = source.split(omittingEmptySubsequences: false, whereSeparator: isSourceLineBreak)[span.line - 1]
-    let start = line.index(line.startIndex, offsetBy: span.startColumn - 1)
-    let end = line.index(start, offsetBy: span.endColumn - span.startColumn)
-    let before = sourceForDisplay(String(line[..<start]))
-    let marked = sourceForDisplay(String(line[start..<end]))
-    let after = sourceForDisplay(String(line[end...]))
-    let indent = String(repeating: " ", count: before.reduce(0) { $0 + cellWidth($1) })
-    let underline = String(repeating: "~", count: max(0, marked.reduce(0) { $0 + cellWidth($1) } - 1))
-    let lineNumber = String(span.line)
-    let gutter = String(repeating: " ", count: lineNumber.count)
-    var output = """
-        Error: \(diagnostic.message)
-         --> \(sourceForDisplay(sourceName)):\(span.line):\(span.startColumn)
-        \(gutter) |
-        \(lineNumber) | \(before)\(marked)\(after)
-        \(gutter) | \(indent)^\(underline)
-        """
-    if let hint = diagnostic.hint {
-        output += "\n\(gutter) = \(hint)"
-    }
-    writeError(output)
+    let file = path.map { diagnosticPath($0) + ":" } ?? ""
+    writeError("Error:\(file)\(span.line):\(span.startColumn): \(diagnostic.message)")
 }
 
 func execute(_ instructions: [LocatedInstruction], trace: Bool, echoExpressions: Bool) throws {
@@ -482,14 +443,14 @@ func execute(_ instructions: [LocatedInstruction], trace: Bool, echoExpressions:
     }
 }
 
-func runSource(_ source: String, named sourceName: String, trace: Bool, echoExpressions: Bool = false) -> Bool {
+func runSource(_ source: String, path: String? = nil, trace: Bool, echoExpressions: Bool = false) -> Bool {
     do {
         let (tokens, finalLineEnd) = tokenize(source)
         let instructions = try parse(tokens, finalLineEnd: finalLineEnd)
         try execute(instructions, trace: trace, echoExpressions: echoExpressions)
         return true
     } catch {
-        writeSourceError(error, source: source, sourceName: sourceName)
+        writeSourceError(error, path: path)
         return false
     }
 }
@@ -497,7 +458,6 @@ func runSource(_ source: String, named sourceName: String, trace: Bool, echoExpr
 @main
 struct Unlang {
     static func main() {
-        _ = setlocale(LC_CTYPE, "")
         let arguments = CommandLine.arguments.dropFirst()
         if arguments.elementsEqual(["--version"]) {
             print("unlang \(version)")
@@ -507,7 +467,7 @@ struct Unlang {
         if arguments.isEmpty, isatty(STDIN_FILENO) == 1, isatty(STDOUT_FILENO) == 1 {
             do {
                 try runREPL { source in
-                    _ = runSource(source, named: "<repl>", trace: false, echoExpressions: true)
+                    _ = runSource(source, trace: false, echoExpressions: true)
                 }
             } catch {
                 writeError(error.localizedDescription)
@@ -536,7 +496,7 @@ struct Unlang {
             } else {
                 source = try String(contentsOfFile: path, encoding: .utf8)
             }
-            if !runSource(source, named: path == "-" ? "<stdin>" : path, trace: trace) {
+            if !runSource(source, path: path == "-" ? nil : path, trace: trace) {
                 exit(EXIT_FAILURE)
             }
         } catch {
