@@ -1,47 +1,55 @@
-# Lesson 1 — From source text to tokens
+# Lesson 2 — From tokens to instructions
 
-This folder contains the Swift source and sample program as they stood at the end of lesson 1. From this folder, run:
+Run the archived lesson from this folder:
 
 ```sh
 swift Unlang.swift lesson.unlang
 ```
 
-This lesson builds the tokenizer, also called a lexer. It reads the Unlang text `5 -> print` and recognizes a number, an arrow, and the keyword `print`. If the line ends with a newline, the tokenizer records that too. In lesson 2, the parser will decide how those tokens fit together into an instruction. For now, the output shows the tokens so we can inspect them.
+It prints `5`, then a blank line, then `7`. Lesson 1 showed you the tokens. This lesson takes those tokens, checks whether they form instructions, and carries out those instructions. See the lesson 1 walkthrough (see `git show lesson-01:README.md`) for how the tokenizer works.
 
-## `Token` describes the pieces Unlang recognizes
+## `Instruction` gives each valid line a meaning
 
-`Token` is a Swift `enum`. Each case represents one kind of token. `.plus`, `.arrow`, `.printKeyword`, and `.newline` each tell us everything we need just by naming their kind. `.number(String)` also carries the digits as text, so `.number("5")` and `.number("123")` are the same kind of token with different contents. Keeping the original digits lets Unlang recognize a number here and deal with its numeric value and range later.
+The tokenizer still sees `5 -> print` as three pieces: `number(5)`, `arrow`, and `print`. The parser turns those pieces into a single Swift value, `.printNumber("5")`. That value describes what to do. We use a Swift `enum` again because there are only three possibilities at this stage.
 
-`CustomStringConvertible` tells Swift how to display a token. When the Swift code calls `print(token)`, it uses the token’s `description`. The pattern `.number(let digits)` matches the `.number` case and gives the stored string the name `digits`, so the description can display `number(123)`.
+| Unlang line | Swift instruction | What execution does |
+| --- | --- | --- |
+| `5 -> print` | `.printNumber("5")` | Prints `5` and a newline |
+| `print` | `.printBlankLine` | Prints a newline |
+| `5` | `.discardNumber("5")` | Moves to the next line without printing |
 
-## `tokenize` walks through the file
+For this lesson, a number still carries its original digits as a Swift `String`. In lesson 3, we'll give those digits a numeric value so the interpreter can add numbers and check their range.
 
-`tokenize(_:)` takes the source as a `String` and returns an array of `Token` values. The `throws` in its signature means it can also report an error. Inside the function, `characters` holds the source as an array, `tokens` collects the results, `index` points to the next character to read, and `line` tracks the source line for errors.
+## `parse` checks one line at a time
 
-Each trip through the loop reads one character and moves `index` forward. `start` remembers where that character was. A simple token such as `+` needs only that one character. A number or word may need several, so its branch moves `index` farther and takes the characters from `start` up to, but excluding, `index`. For example, in `123+5`, the scanner reads runs of digits `123` and `5` with a `plus` token between them. The word branch reads the whole word and checks whether it is `print`, so `print5` gives an unknown-word error.
+The parser splits the tokens at `.newline`. It keeps the empty pieces in that split so there is still a one-to-one match with source line numbers. Then it skips empty lines when looking for instructions. If line 2 is blank and line 3 has an error, the report still says line 3.
 
-### What `case let … where` means
+For each line, `remaining` starts as the tokens on that line. `popFirst()` takes the next token off the front and gives it back to us. Moving through `5 -> print`, the parser finds a number first, then verifies that the following tokens are an arrow and `print`. Once it has a complete instruction, it checks for leftover tokens before adding the instruction to the list.
 
 ```swift
-case let digit where digit.isASCII && digit.isNumber:
+guard case .printKeyword? = remaining.popFirst() else {
+    throw SourceError(line: line, message: "Expected 'print' after '->'.")
+}
 ```
 
-Read this as “call the current character `digit`, then take this branch if it’s an ASCII numeral.” `let` gives the matched character a local name. `where` supplies the test that lets one branch handle all ten digits. For `7`, `digit` is `"7"` and the test passes. For `p`, the test fails and Swift tries the next branch, which checks for a letter. This uses the same idea as `.number(let digits)`: give something from a match a name so you can work with it.
+`popFirst()` returns an optional because the line might have ended already. The `?` in the pattern means “match a token that exists and is `.printKeyword`.” A missing token or a different token goes to the `else` branch.
 
-### When spaces matter
+## Why `1 2 + 3` now fails
 
-The space and tab branch skips whitespace as the loop encounters it between tokens. When the loop reads `-`, it enters the arrow branch and looks at the very next character. It can produce one `.arrow` token only if that character is `>`. That is why `2+3  ->  print` works and `2+3 - > print` gives an error. The scanner has to know which characters can form a token together.
+The lexer can recognize every token in `1 2 + 3`. The parser reads `1` as the beginning of an instruction, then reaches `2`. In this lesson, the line could end after `1` or continue with `-> print`. The second number fits neither form, so the error points to that token. Addition is the next lesson, and even with addition the two adjacent numbers will need an operator between them.
 
-The digit branch follows the same principle. `12` gives one number token, while `1 2` gives two. The lexer recognizes both numbers in `1 2`. Deciding whether they form a valid instruction is the parser’s job. A newline is also kept as a token because lines will separate instructions in Unlang.
+Both stages now use the name `SourceError`. The message still includes the source line. The lexer reports problems recognizing the pieces, and the parser reports problems putting the pieces together.
 
-## Errors and the command line
+## `execute` runs only after the whole file parses
 
-`LexerError` carries a line number and a message. It describes problems such as an incomplete arrow or an unknown character. The code at the bottom is the command-line entry point. It checks that you supplied one source file, reads the file as UTF-8 using Foundation, and calls `tokenize`. It then uses Swift’s `print` to display the token list. If the file read or tokenization fails, the `catch` block writes the message to the terminal’s error stream and exits with a failure status.
+At the bottom of the Swift file, the command-line code now calls `tokenize`, then `parse`, then `execute`. `parse` has to return the complete instruction list before `execute` starts. `execute` walks that list from top to bottom and uses a Swift `switch` to do each instruction’s work. It can use the parsed instruction directly without inspecting the arrow or the keyword again.
 
-## Try it
+Try this in a copy of the sample:
 
-- In a copy of the sample, change `5 -> print` to `5->print`. The token list stays the same.
-- Change it to `5 - > print`. Predict the error, then check the line number.
-- Try `12` and `1 2` and count how many number tokens each produces.
+```text
+5 -> print
 
-The Lesson 2 snapshot (see `git show lesson-02:README.md`) uses these tokens to build and run instructions.
+1 2 + 3 -> print
+```
+
+You should get an error on line 3, and the `5` should never appear as program output. Then replace the last line with `7 -> print` and run it again. The blank source line is skipped, so `5` and `7` print on consecutive lines. A bare `print` on line 2 would put a blank line between them.

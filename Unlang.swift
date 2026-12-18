@@ -18,7 +18,7 @@ enum Token: CustomStringConvertible {
     }
 }
 
-struct LexerError: LocalizedError {
+struct SourceError: LocalizedError {
     let line: Int
     let message: String
 
@@ -48,7 +48,7 @@ func tokenize(_ source: String) throws -> [Token] {
             tokens.append(.plus)
         case "-":
             guard index < characters.count, characters[index] == ">" else {
-                throw LexerError(line: line, message: "Expected '>' immediately after '-'.")
+                throw SourceError(line: line, message: "Expected '>' immediately after '-'.")
             }
             index += 1
             tokens.append(.arrow)
@@ -64,15 +64,75 @@ func tokenize(_ source: String) throws -> [Token] {
             }
             let word = String(characters[start..<index])
             guard word == "print" else {
-                throw LexerError(line: line, message: "Unknown word '\(word)'.")
+                throw SourceError(line: line, message: "Unknown word '\(word)'.")
             }
             tokens.append(.printKeyword)
         default:
-            throw LexerError(line: line, message: "Unexpected character '\(character)'.")
+            throw SourceError(line: line, message: "Unexpected character '\(character)'.")
         }
     }
 
     return tokens
+}
+
+enum Instruction {
+    case printNumber(String)
+    case printBlankLine
+    case discardNumber(String)
+}
+
+func parse(_ tokens: [Token]) throws -> [Instruction] {
+    let lines = tokens.split(omittingEmptySubsequences: false) { token in
+        if case .newline = token { return true }
+        return false
+    }
+    var instructions: [Instruction] = []
+
+    for (offset, tokensOnLine) in lines.enumerated() {
+        let line = offset + 1
+        var remaining = tokensOnLine
+        guard let first = remaining.popFirst() else { continue }
+
+        let instruction: Instruction
+        switch first {
+        case .printKeyword:
+            instruction = .printBlankLine
+        case .number(let digits):
+            if let next = remaining.popFirst() {
+                guard case .arrow = next else {
+                    throw SourceError(line: line, message: "Unexpected \(next) after \(digits). Expected '-> print' or end of line.")
+                }
+                guard case .printKeyword? = remaining.popFirst() else {
+                    throw SourceError(line: line, message: "Expected 'print' after '->'.")
+                }
+                instruction = .printNumber(digits)
+            } else {
+                instruction = .discardNumber(digits)
+            }
+        default:
+            throw SourceError(line: line, message: "Expected a number or 'print' at the start of the line.")
+        }
+
+        if let extra = remaining.first {
+            throw SourceError(line: line, message: "Unexpected \(extra) after a complete instruction.")
+        }
+        instructions.append(instruction)
+    }
+
+    return instructions
+}
+
+func execute(_ instructions: [Instruction]) {
+    for instruction in instructions {
+        switch instruction {
+        case .printNumber(let digits):
+            print(digits)
+        case .printBlankLine:
+            print()
+        case .discardNumber:
+            continue
+        }
+    }
 }
 
 guard CommandLine.arguments.count == 2 else {
@@ -84,10 +144,8 @@ do {
     let path = CommandLine.arguments[1]
     let source = try String(contentsOfFile: path, encoding: .utf8)
     let tokens = try tokenize(source)
-
-    for token in tokens {
-        print(token)
-    }
+    let instructions = try parse(tokens)
+    execute(instructions)
 } catch {
     FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))
     exit(EXIT_FAILURE)
