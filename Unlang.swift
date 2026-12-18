@@ -56,12 +56,6 @@ func tokenize(_ source: String) throws -> [Token] {
             guard index < characters.count, characters[index] == ":" else {
                 throw SourceError(line: line, message: "Expected ':' immediately after ':' to start a comment.")
             }
-            switch tokens.last {
-            case nil, .newline?:
-                break
-            default:
-                throw SourceError(line: line, message: "A comment must start on its own line.")
-            }
             index += 1
             while index < characters.count, characters[index] != "\n",
                   characters[index] != "\r\n", characters[index] != "\r" {

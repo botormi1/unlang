@@ -1,21 +1,24 @@
-# Lesson 4alpha — Comments on their own lines
+# Lesson 4 — Comments after instructions
 
-Run the archived lesson from this folder:
+Run this archived lesson from its folder:
 
 ```sh
 swift Unlang.swift lesson.unlang
 ```
 
-The sample prints `5` and `7` on consecutive lines. The two `::` lines are comments, and either can be indented with spaces or tabs. In 4alpha, a comment must be the first thing on its line apart from indentation.
+The sample contains both comment forms and prints `5`:
 
-## Follow the new `case ":"` in `tokenize`
+```text
+:: Add two numbers
+2 + 3 -> print  :: Displays 5
+```
 
-1. **Look for the second colon.** By the time this branch runs, `index` points just after the first `:`. The `guard` checks that the next character is also `:`, just like the arrow branch checks for `>` immediately after `-`. A lone `:` or `: :` gives an error.
-2. **Check where the comment starts.** `tokens.last` is either the last token the lexer added or `nil`. If it’s `nil`, the lexer has emitted nothing yet. If it’s `.newline`, the lexer has emitted nothing on the current line. Both are valid places for `::`. Leading spaces and tabs don’t change the last token because the tokenizer skips them.
-3. **Skip the comment text.** The lexer moves past the second colon and advances `index` until it reaches a line break or the end of the source. It emits no token for the comment. On the next trip through the outer loop, the existing newline branch emits `.newline` and updates the line number. The parser sees an empty line and moves on.
+## What changed from 4alpha
 
-That’s the whole change. The parser and evaluator work as they did in lesson 3 (see `git show lesson-03:README.md`).
+In lesson 4alpha (see `git show lesson-04alpha:README.md`), the lexer checked `tokens.last` before skipping a comment. Only `nil` or `.newline` passed that check, so `::` had to be the first thing on the line apart from indentation. Lesson 4 removes that check. The lexer still requires two adjacent colons, skips the comment text, and leaves the line break for the next time around the loop. Spaces before `::` are optional.
 
-## Try one small change
+That’s the only Swift change. The parser sees the same instruction tokens with or without a trailing comment. In `2 + :: missing operand`, for example, the lexer leaves the `number(2)` and `plus` tokens. The parser still reports `Expected a number after '+'.`
 
-In a copy of the sample, move the first comment onto the same line as `2 + 3 -> print`. Run it again. The lexer now finds `print` as the last token when it reaches `::`, so it reports `A comment must start on its own line.` Lesson 4 will relax that placement rule.
+## Try it
+
+In a copy of the sample, add `7 + -> print` on line 3. Unlang should report the missing operand on line 3 before it prints anything. This shows that skipping comment text preserves line numbers and that the whole file still has to parse before it runs.
