@@ -1,10 +1,14 @@
 # Unlang
 
-## Current lesson · 21 — Write down the language rules
+## Current lesson · 22 — Point to the source of an error
 
-The [Unlang language reference](SPEC.md) follows the existing example from source text to output and records the rules for arithmetic, line breaks, printing, and errors. The interpreter still uses the Unlang 0.2.0 syntax.
+Run `unlang examples/missing-operand.unlang` on [this broken expression](examples/missing-operand.unlang).
 
-Try `unlang script.unlang`. The middle expression gives `20` because parentheses group `2 + 3` first, then the next line's `| print` prints the result of multiplying that sum by `4`.
+```text
+examples/missing-operand.unlang:1:5-6: error[E101]: Expected a number or '(' after '+'.
+```
+
+In `2 + | print`, the `|` starts at column 5. The tokenizer records its start and end columns, and the parser uses that span when it finds a pipe where it needs an operand. `E101` identifies the missing operand even if the wording changes. The [language reference](SPEC.md#when-a-script-fails) describes how to read a diagnostic.
 
 ## Run Unlang
 
@@ -32,7 +36,7 @@ Press Control-C once to erase the source line under the cursor and move to the s
 
 Run [the example](script.unlang) with `unlang script.unlang` or `unlang - < script.unlang`. Both print `5`, `20`, and `7`. Script mode prints only explicit `print` output and returns a failure status if reading or running the script fails.
 
-From the project root on macOS, build and run the 74 regression checks with `swift tests/RunTests.swift`. Try the resulting prompt with `./.build/unlang`.
+From the project root on macOS, build and run the regression checks with `swift tests/RunTests.swift`. Try the resulting prompt with `./.build/unlang`.
 
 The current interpreter expects `|`. To run an older script with the current command, change each print arrow from `->` to `|`. The tags for Lessons 1–16 contain the interpreters and syntax used at those stages.
 
@@ -42,7 +46,7 @@ The current interpreter expects `|`. To run an older script with the current com
 ./scripts/build-and-install.sh
 ```
 
-The installer runs the suite, including an interactive terminal check. It installs the tested executable in `~/.local/bin`, and checks the example in both file and standard input mode. It also refreshes the [Unlang extension](vscode-extension/) if the installed copy differs. The extension step uses VS Code and Node.js. Packaging an update requires Node.js 22 or newer and npm.
+The installer runs the suite, including an interactive terminal check. It installs the tested executable in `~/.local/bin`, checks `script.unlang` in both file and standard input mode, and verifies the diagnostic example. It also refreshes the [Unlang extension](vscode-extension/) if the installed copy differs. The extension step uses VS Code and Node.js. Packaging an update requires Node.js 22 or newer and npm.
 
 If your shell cannot find `unlang`, add the following line to `~/.zshrc` and open a new terminal.
 

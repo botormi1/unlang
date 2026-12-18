@@ -17,6 +17,16 @@ diff -u "$work_dir/expected" "$work_dir/actual"
 diff -u "$work_dir/expected" "$work_dir/actual-stdin"
 printf '%s\n' 'Installed unlang passed the file and standard input checks.'
 
+status=0
+"$HOME/.local/bin/unlang" examples/missing-operand.unlang > "$work_dir/actual" 2> "$work_dir/diagnostic" || status=$?
+if [ "$status" -ne 1 ] || [ -s "$work_dir/actual" ]; then
+    printf '%s\n' 'Expected the diagnostic example to fail with status 1 and no standard output.' >&2
+    exit 1
+fi
+printf '%s\n' "examples/missing-operand.unlang:1:5-6: error[E101]: Expected a number or '(' after '+'." > "$work_dir/expected"
+diff -u "$work_dir/expected" "$work_dir/diagnostic"
+printf '%s\n' 'Installed unlang reported the expected error code and span.'
+
 vscode_app_cli='/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code'
 if command -v code >/dev/null 2>&1; then
     vscode_cli=code

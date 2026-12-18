@@ -3,6 +3,7 @@ import Foundation
 
 enum ExpectedError {
     case exact(String)
+    case diagnostic(String, line: Int, columns: Range<Int>, precedingTrace: String = "")
     case nonEmpty
 }
 
@@ -81,6 +82,17 @@ func check(_ test: TestCase, result: CommandResult) -> Bool {
     switch test.stderr {
     case .exact(let expected):
         stderrMatches = compare("stderr", actual: result.stderr, expected: expected, caseName: test.name)
+    case .diagnostic(let code, let line, let columns, let precedingTrace):
+        let path = test.arguments.last ?? ""
+        let source = path == "-" ? "<stdin>" : path
+        let prefix = "\(precedingTrace)\(source):\(line):\(columns.lowerBound)-\(columns.upperBound): error[\(code)]: "
+        let actual = String(decoding: result.stderr, as: UTF8.self)
+        let message = actual.dropFirst(prefix.count)
+        stderrMatches = actual.hasPrefix(prefix) && message.last == "\n" &&
+            !message.dropLast().isEmpty && !message.dropLast().contains(where: \.isNewline)
+        if !stderrMatches {
+            report("\(test.name): expected \(String(reflecting: prefix)) followed by one message, got \(String(reflecting: actual))\n")
+        }
     case .nonEmpty:
         stderrMatches = !result.stderr.isEmpty
         if !stderrMatches {
@@ -210,7 +222,7 @@ func checkInteractiveREPL(_ executable: URL) throws {
     try redrawInPlace("\r\u{1B}[J" + emptyPrompt)
 
     try type("  \r1 / 0\r")
-    try expect("Line 1: Cannot divide by zero.")
+    try expect("<repl>:1:3-4: error[E203]: Cannot divide by zero.")
     try type("8\r")
     try result(8)
     try type(".quit\r")
@@ -234,9 +246,20 @@ func testCases(in work: URL) throws -> [TestCase] {
     let empty = work.appendingPathComponent("empty.unlang")
     let lineEndings = work.appendingPathComponent("line endings.unlang")
     let commentAtEOF = work.appendingPathComponent("comment-at-eof.unlang")
+    let crlfError = work.appendingPathComponent("CRLF error.unlang")
+    let missingAtEOF = work.appendingPathComponent("missing-at-eof.unlang")
+    let noBreakSpace = work.appendingPathComponent("no-break-space.unlang")
+    let extraNumber = work.appendingPathComponent("extra-number.unlang")
+    let nestedTooDeep = work.appendingPathComponent("nested-too-deep.unlang")
     try Data().write(to: empty)
     try Data(":: a comment\r\n\t0\t+\t0\t|\tprint\r\n\r\nprint\r\n9 | print".utf8).write(to: lineEndings)
     try Data("7 | print:: zażółć gęślą jaźń".utf8).write(to: commentAtEOF)
+    try Data("9 | print\r\n\t2 + | print\r\n".utf8).write(to: crlfError)
+    try Data("2 +".utf8).write(to: missingAtEOF)
+    try Data("5 | print\u{00A0}".utf8).write(to: noBreakSpace)
+    try Data("print 5".utf8).write(to: extraNumber)
+    let nested = String(repeating: "(", count: 257) + "1" + String(repeating: ")", count: 257)
+    try Data(nested.utf8).write(to: nestedTooDeep)
 
     let usage = ExpectedError.exact("Usage: unlang (interactive terminal)\n       unlang [--trace] <source-file>\n       unlang [--trace] -\n       unlang --version\n")
 
@@ -306,80 +329,110 @@ func testCases(in work: URL) throws -> [TestCase] {
             name: "missing closing parenthesis prevents all execution",
             arguments: ["tests/fixtures/group-missing-close.unlang"],
             status: 1,
-            stderr: .exact("Line 2: Expected ')' to close the group.\n")
+            stderr: .diagnostic("E102", line: 2, columns: 7..<7)
         ),
         TestCase(
             name: "empty group requires an operand",
             arguments: ["tests/fixtures/group-empty.unlang"],
             status: 1,
-            stderr: .exact("Line 1: Expected a number or '(' after '('.\n")
+            stderr: .diagnostic("E101", line: 1, columns: 6..<7)
         ),
         TestCase(
             name: "extra closing parenthesis is rejected",
             arguments: ["tests/fixtures/group-extra-close.unlang"],
             status: 1,
-            stderr: .exact("Line 1: Unexpected ')' after the expression. Expected '| print' or end of line.\n")
+            stderr: .diagnostic("E107", line: 1, columns: 8..<9)
         ),
         TestCase(
             name: "group can evaluate to a zero divisor",
             arguments: ["tests/fixtures/group-zero-divisor.unlang"],
             status: 1,
-            stderr: .exact("Line 1: Cannot divide by zero.\n")
+            stderr: .diagnostic("E203", line: 1, columns: 3..<4)
         ),
         TestCase(
             name: "dividing the minimum by negative one reports overflow",
             arguments: ["tests/fixtures/group-division-overflow.unlang"],
             status: 1,
-            stderr: .exact("Line 1: Quotient of -9223372036854775808 and -1 is too large. The maximum is 9223372036854775807.\n")
+            stderr: .diagnostic("E202", line: 1, columns: 31..<32)
         ),
         TestCase(
             name: "multiplying by a negative factor can go below the minimum",
             arguments: ["tests/fixtures/group-product-overflow.unlang"],
             status: 1,
-            stderr: .exact("Line 1: Product of 9223372036854775807 and -2 is too small. The minimum is -9223372036854775808.\n")
+            stderr: .diagnostic("E202", line: 1, columns: 21..<22)
         ),
         TestCase(
             name: "adding a negative group can go below the minimum",
             arguments: ["tests/fixtures/group-sum-overflow.unlang"],
             status: 1,
-            stderr: .exact("Line 1: Sum of -9223372036854775808 and -1 is too small. The minimum is -9223372036854775808.\n")
+            stderr: .diagnostic("E202", line: 1, columns: 29..<30)
         ),
         TestCase(
             name: "subtracting a negative group can exceed the maximum",
             arguments: ["tests/fixtures/group-difference-overflow.unlang"],
             status: 1,
-            stderr: .exact("Line 1: Difference of 9223372036854775807 and -1 is too large. The maximum is 9223372036854775807.\n")
+            stderr: .diagnostic("E202", line: 1, columns: 21..<22)
         ),
         TestCase(
             name: "missing divisor prevents all execution",
             arguments: ["tests/fixtures/division-missing-operand.unlang"],
             status: 1,
-            stderr: .exact("Line 2: Expected a number or '(' after '/'.\n")
+            stderr: .diagnostic("E101", line: 2, columns: 5..<6)
         ),
         TestCase(
             name: "division by zero in a discarded expression stops execution",
             arguments: ["tests/fixtures/division-by-zero.unlang"],
             status: 1,
             stdout: "7\n",
-            stderr: .exact("Line 2: Cannot divide by zero.\n")
+            stderr: .diagnostic("E203", line: 2, columns: 7..<8)
         ),
         TestCase(
             name: "missing subtraction operand prevents all execution",
             arguments: ["tests/fixtures/subtraction-missing-operand.unlang"],
             status: 1,
-            stderr: .exact("Line 2: Expected a number or '(' after '-'.\n")
+            stderr: .diagnostic("E101", line: 2, columns: 5..<6)
         ),
         TestCase(
             name: "subtraction accepts the minimum and stops on the first out-of-range difference",
             arguments: ["tests/fixtures/subtraction-overflow.unlang"],
             status: 1,
             stdout: "-9223372036854775808\n",
-            stderr: .exact("Line 2: Difference of -9223372036854775808 and 1 is too small. The minimum is -9223372036854775808.\n")
+            stderr: .diagnostic("E202", line: 2, columns: 29..<30)
         ),
         TestCase(name: "empty file", arguments: [empty.path]),
         TestCase(name: "comment-only file", arguments: ["tests/fixtures/comment-only.unlang"]),
         TestCase(name: "CRLF, tabs, blank lines and zero addition", arguments: [lineEndings.path], stdout: "0\n\n9\n"),
         TestCase(name: "inline Unicode comment without final newline", arguments: [commentAtEOF.path], stdout: "7\n"),
+        TestCase(
+            name: "CRLF advances one line and a tab occupies one column",
+            arguments: [crlfError.path],
+            status: 1,
+            stderr: .diagnostic("E101", line: 2, columns: 6..<7)
+        ),
+        TestCase(
+            name: "missing operand at the end of input marks an insertion point",
+            arguments: [missingAtEOF.path],
+            status: 1,
+            stderr: .diagnostic("E101", line: 1, columns: 4..<4)
+        ),
+        TestCase(
+            name: "an invisible character is identified by name and code point",
+            arguments: [noBreakSpace.path],
+            status: 1,
+            stderr: .exact("\(noBreakSpace.path):1:10-11: error[E001]: Unexpected character U+00A0 (no-break space).\n")
+        ),
+        TestCase(
+            name: "unexpected numbers are shown as source text",
+            arguments: [extraNumber.path],
+            status: 1,
+            stderr: .exact("\(extraNumber.path):1:7-8: error[E107]: Unexpected '5' after a complete instruction.\n")
+        ),
+        TestCase(
+            name: "nesting limit points to the opening parenthesis that exceeded it",
+            arguments: [nestedTooDeep.path],
+            status: 1,
+            stderr: .diagnostic("E103", line: 1, columns: 257..<258)
+        ),
         TestCase(name: "discarded literal and sum", arguments: ["tests/fixtures/discard.unlang"]),
         TestCase(
             name: "largest literal and sum",
@@ -390,100 +443,100 @@ func testCases(in work: URL) throws -> [TestCase] {
             name: "oversized literal",
             arguments: ["tests/fixtures/oversized-literal.unlang"],
             status: 1,
-            stderr: .exact("Line 1: Number '9223372036854775808' is too large. The maximum is 9223372036854775807.\n")
+            stderr: .diagnostic("E201", line: 1, columns: 1..<20)
         ),
         TestCase(
             name: "discarded sum overflows and stops execution",
             arguments: ["tests/fixtures/discarded-overflow.unlang"],
             status: 1,
             stdout: "7\n",
-            stderr: .exact("Line 4: Sum of 9223372036854775807 and 1 is too large. The maximum is 9223372036854775807.\n")
+            stderr: .diagnostic("E202", line: 4, columns: 21..<22)
         ),
         TestCase(
             name: "missing operand prevents all execution",
             arguments: ["tests/fixtures/missing-operand.unlang"],
             status: 1,
-            stderr: .exact("Line 4: Expected a number or '(' after '+'.\n")
+            stderr: .diagnostic("E101", line: 4, columns: 5..<5)
         ),
         TestCase(
             name: "missing multiplication operand prevents all execution",
             arguments: ["tests/fixtures/multiplication-missing-operand.unlang"],
             status: 1,
-            stderr: .exact("Line 2: Expected a number or '(' after '*'.\n")
+            stderr: .diagnostic("E101", line: 2, columns: 5..<6)
         ),
         TestCase(
             name: "discarded product overflows and stops execution",
             arguments: ["tests/fixtures/multiplication-overflow.unlang"],
             status: 1,
             stdout: "7\n",
-            stderr: .exact("Line 2: Product of 4611686018427387904 and 2 is too large. The maximum is 9223372036854775807.\n")
+            stderr: .diagnostic("E202", line: 2, columns: 21..<22)
         ),
         TestCase(
             name: "sum of a number and a product checks overflow",
             arguments: ["tests/fixtures/mixed-arithmetic-overflow.unlang"],
             status: 1,
-            stderr: .exact("Line 1: Sum of 9223372036854775806 and 2 is too large. The maximum is 9223372036854775807.\n")
+            stderr: .diagnostic("E202", line: 1, columns: 21..<22)
         ),
         TestCase(
             name: "missing operand after a later '*' prevents all execution",
             arguments: ["tests/fixtures/chained-multiplication-missing-operand.unlang"],
             status: 1,
-            stderr: .exact("Line 2: Expected a number or '(' after '*'.\n")
+            stderr: .diagnostic("E101", line: 2, columns: 9..<10)
         ),
         TestCase(
             name: "chained multiplication checks each running product for overflow",
             arguments: ["tests/fixtures/chained-multiplication-overflow.unlang"],
             status: 1,
             stdout: "7\n",
-            stderr: .exact("Line 2: Product of 4611686018427387904 and 2 is too large. The maximum is 9223372036854775807.\n")
+            stderr: .diagnostic("E202", line: 2, columns: 25..<26)
         ),
         TestCase(
             name: "unknown word prevents all execution",
             arguments: ["tests/fixtures/unknown-word.unlang"],
             status: 1,
-            stderr: .exact("Line 4: Unknown word 'echo'.\n")
+            stderr: .diagnostic("E002", line: 4, columns: 1..<5)
         ),
         TestCase(
             name: "a separated minus and greater-than sign is invalid",
             arguments: ["tests/fixtures/broken-arrow.unlang"],
             status: 1,
-            stderr: .exact("Line 1: Unexpected character '>'.\n")
+            stderr: .diagnostic("E001", line: 1, columns: 5..<6)
         ),
         TestCase(
             name: "the former print arrow is rejected",
             arguments: ["tests/fixtures/removed-arrow.unlang"],
             status: 1,
-            stderr: .exact("Line 1: Unexpected character '>'.\n")
+            stderr: .diagnostic("E001", line: 1, columns: 4..<5)
         ),
         TestCase(
             name: "missing print after pipe",
             arguments: ["tests/fixtures/missing-print.unlang"],
             status: 1,
-            stderr: .exact("Line 1: Expected 'print' after '|'.\n")
+            stderr: .diagnostic("E104", line: 1, columns: 4..<4)
         ),
         TestCase(
             name: "missing print on continuation reports the pipe line and prevents execution",
             arguments: ["tests/fixtures/continuation-missing-print.unlang"],
             status: 1,
-            stderr: .exact("Line 3: Expected 'print' after '|'.\n")
+            stderr: .diagnostic("E104", line: 3, columns: 4..<4)
         ),
         TestCase(
             name: "leading pipe after a blank line is invalid",
             arguments: ["tests/fixtures/continuation-after-blank-line.unlang"],
             status: 1,
-            stderr: .exact("Line 3: A leading '|' must immediately follow an expression line without a print destination.\n")
+            stderr: .diagnostic("E105", line: 3, columns: 3..<4)
         ),
         TestCase(
             name: "overflow in a continued instruction reports the expression line",
             arguments: ["tests/fixtures/continuation-overflow.unlang"],
             status: 1,
-            stderr: .exact("Line 1: Sum of 9223372036854775807 and 1 is too large. The maximum is 9223372036854775807.\n")
+            stderr: .diagnostic("E202", line: 1, columns: 21..<22)
         ),
         TestCase(
             name: "single colon",
             arguments: ["tests/fixtures/single-colon.unlang"],
             status: 1,
-            stderr: .exact("Line 1: Expected ':' immediately after ':' to start a comment.\n")
+            stderr: .diagnostic("E003", line: 1, columns: 1..<2)
         ),
         TestCase(
             name: "chained addition",
@@ -494,13 +547,13 @@ func testCases(in work: URL) throws -> [TestCase] {
             name: "missing operand at the end of a chain prevents all execution",
             arguments: ["tests/fixtures/chained-addition-missing-operand.unlang"],
             status: 1,
-            stderr: .exact("Line 2: Expected a number or '(' after '+'.\n")
+            stderr: .diagnostic("E101", line: 2, columns: 9..<10)
         ),
         TestCase(
             name: "chained addition checks the running total for overflow",
             arguments: ["tests/fixtures/chained-addition-overflow.unlang"],
             status: 1,
-            stderr: .exact("Line 1: Sum of 9223372036854775807 and 1 is too large. The maximum is 9223372036854775807.\n")
+            stderr: .diagnostic("E202", line: 1, columns: 25..<26)
         ),
         TestCase(
             name: "stdin runs as a script with the standard file grammar",
@@ -513,7 +566,7 @@ func testCases(in work: URL) throws -> [TestCase] {
             arguments: ["-"],
             input: "tests/fixtures/stdin-syntax-error.unlang",
             status: 1,
-            stderr: .exact("Line 2: Expected a number or '(' after '+'.\n")
+            stderr: .diagnostic("E101", line: 2, columns: 5..<5)
         ),
         TestCase(
             name: "stdin does not require a final newline or echo bare expressions",
@@ -571,23 +624,19 @@ func testCases(in work: URL) throws -> [TestCase] {
             arguments: ["--trace", "tests/fixtures/discarded-overflow.unlang"],
             status: 1,
             stdout: "7\n",
-            stderr: .exact("""
-                [trace] line 1: 7 (printing)
-                Line 4: Sum of 9223372036854775807 and 1 is too large. The maximum is 9223372036854775807.
-
-                """)
+            stderr: .diagnostic("E202", line: 4, columns: 21..<22, precedingTrace: "[trace] line 1: 7 (printing)\n")
         ),
         TestCase(
             name: "parse error produces no execution trace",
             arguments: ["--trace", "tests/fixtures/missing-operand.unlang"],
             status: 1,
-            stderr: .exact("Line 4: Expected a number or '(' after '+'.\n")
+            stderr: .diagnostic("E101", line: 4, columns: 5..<5)
         ),
         TestCase(
             name: "lex error produces no execution trace",
             arguments: ["--trace", "tests/fixtures/unknown-word.unlang"],
             status: 1,
-            stderr: .exact("Line 4: Unknown word 'echo'.\n")
+            stderr: .diagnostic("E002", line: 4, columns: 1..<5)
         ),
         TestCase(name: "trace without a source argument", arguments: ["--trace"], status: 1, stderr: usage),
         TestCase(name: "unknown flag", arguments: ["--verbose"], status: 1, stderr: usage),

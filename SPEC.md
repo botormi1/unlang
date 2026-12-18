@@ -1,6 +1,6 @@
 # Unlang language reference
 
-This reference describes the language as it works in Lesson 21. Try the [lesson script](script.unlang) with `unlang script.unlang`.
+This reference describes the language as it works in Lesson 22. Try [the arithmetic example](script.unlang) with `unlang script.unlang`.
 
 ```unlang
 2 + 3 | print :: Send the sum to print.
@@ -21,7 +21,7 @@ The script prints `5`, `20`, and `7`, one number per line. Unlang reads the digi
 
 ## Numbers and arithmetic
 
-Write integer literals with one or more ASCII digits (`0` through `9`). The largest literal is `9223372036854775807`. A subtraction such as `0 - 5` can produce a negative value. A leading minus, as in `-5`, is a syntax error in Lesson 21.
+Write integer literals with one or more ASCII digits (`0` through `9`). The largest literal is `9223372036854775807`. A subtraction such as `0 - 5` can produce a negative value. A leading minus, as in `-5`, is a syntax error in Lesson 22.
 
 | Form | What it does |
 | --- | --- |
@@ -54,6 +54,16 @@ Use `unlang path/to/script.unlang` to read a file or `unlang -` to read standard
 `--trace` before a file path or `-` reports executed instructions to standard error. Printed values still go to standard output.
 
 ## When a script fails
+
+Run `unlang examples/missing-operand.unlang` to see how Unlang reports the unexpected `|` in `2 + | print`.
+
+```text
+examples/missing-operand.unlang:1:5-6: error[E101]: Expected a number or '(' after '+'.
+```
+
+The fields are the source name, line number, column range, error code, and message. Lines and columns start at 1. Columns count Swift `Character` values, so a tab is one column. The end column is exclusive. Equal columns mark an insertion point, such as a missing operand at the end of a line or just before a comment.
+
+File diagnostics use the path passed to `unlang`. Standard input diagnostics use `<stdin>`, and the prompt uses `<repl>` with line numbers relative to the current entry. Unexpected invisible characters are shown by Unicode code point, such as `U+00A0` for a no-break space. Arithmetic errors point to the operator that failed, or to the entire literal if it is out of range.
 
 Unlang tokenizes and parses the entire script before executing an instruction. Compare these two scripts by running them separately.
 

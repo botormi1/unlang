@@ -219,7 +219,7 @@ func runREPL(evaluate: (String) throws -> Void) throws {
                 do {
                     try evaluate(source)
                 } catch {
-                    writeError(error.localizedDescription)
+                    writeSourceError(error, sourceName: "<repl>")
                 }
             }
             editor.reset()
