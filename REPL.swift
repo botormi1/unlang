@@ -86,7 +86,7 @@ private func readKey() -> TerminalKey {
     }
 }
 
-private func cellWidth(_ character: Character) -> Int {
+func cellWidth(_ character: Character) -> Int {
     character.unicodeScalars.reduce(0) { width, scalar in
         width + max(0, Int(wcwidth(Int32(scalar.value))))
     }
@@ -182,8 +182,7 @@ private struct EntryEditor {
     }
 }
 
-func runREPL(evaluate: (String) throws -> Void) throws {
-    _ = setlocale(LC_CTYPE, "")
+func runREPL(evaluate: (String) -> Void) throws {
     var savedTerminal = termios()
     guard tcgetattr(STDIN_FILENO, &savedTerminal) == 0 else { throw POSIXError(.ENOTTY) }
     var editingTerminal = savedTerminal
@@ -216,11 +215,7 @@ func runREPL(evaluate: (String) throws -> Void) throws {
             if source == ".quit" { return }
             if !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 if editor.history.last != source { editor.history.append(source) }
-                do {
-                    try evaluate(source)
-                } catch {
-                    writeSourceError(error, sourceName: "<repl>")
-                }
+                evaluate(source)
             }
             editor.reset()
         case .newline:

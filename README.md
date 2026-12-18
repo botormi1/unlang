@@ -5,10 +5,15 @@
 Run `unlang examples/missing-operand.unlang` on [this broken expression](examples/missing-operand.unlang).
 
 ```text
-examples/missing-operand.unlang:1:5-6: error[E101]: Expected a number or '(' after '+'.
+Error: Expected a number or '(' after '+', but found '.'.
+ --> examples/missing-operand.unlang:1:5
+  |
+1 | 2 + .
+  |     ^
+  = Try replacing the marked character with a number, such as 3.
 ```
 
-In `2 + | print`, the `|` starts at column 5. The tokenizer records its start and end columns, and the parser uses that span when it finds a pipe where it needs an operand. `E101` identifies the missing operand even if the wording changes. The [language reference](SPEC.md#when-a-script-fails) describes how to read a diagnostic.
+The tokenizer records the dot at column 5. The parser knows it comes after `+`, where the expression needs another value. Try `2 + .`, `2 + |`, and `2 +` at the prompt to see how the error changes. The [language reference](SPEC.md#when-a-script-fails) explains the caret and location.
 
 ## Run Unlang
 

@@ -20,6 +20,9 @@ enum TokenKind: CustomStringConvertible {
     case rightParen
     case pipe
     case printKeyword
+    case unknownWord(String)
+    case invalidCharacter(Character)
+    case colon
     case lineEnd
 
     var description: String {
@@ -30,7 +33,10 @@ enum TokenKind: CustomStringConvertible {
         case .leftParen: "'('"
         case .rightParen: "')'"
         case .pipe: "'|'"
-        case .printKeyword: "print"
+        case .printKeyword: "'print'"
+        case .unknownWord(let word): "'\(word)'"
+        case .invalidCharacter(let character): describeCharacter(character)
+        case .colon: "':'"
         case .lineEnd: "end of line"
         }
     }
@@ -49,8 +55,6 @@ struct Token {
 }
 
 enum DiagnosticCode: String {
-    case unexpectedCharacter = "E001"
-    case unknownWord = "E002"
     case incompleteComment = "E003"
     case expectedOperand = "E101"
     case expectedClosingParenthesis = "E102"
@@ -68,6 +72,7 @@ struct SourceError: Error {
     let code: DiagnosticCode
     let span: SourceSpan
     let message: String
+    var hint: String? = nil
 }
 
 func describeCharacter(_ character: Character) -> String {
@@ -87,7 +92,11 @@ func describeCharacter(_ character: Character) -> String {
     }.joined(separator: " ")
 }
 
-func tokenize(_ source: String) throws -> (tokens: [Token], finalLineEnd: SourceSpan) {
+func isSourceLineBreak(_ character: Character) -> Bool {
+    character == "\n" || character == "\r\n" || character == "\r"
+}
+
+func tokenize(_ source: String) -> (tokens: [Token], finalLineEnd: SourceSpan) {
     let characters = Array(source)
     var tokens: [Token] = []
     var index = 0
@@ -130,17 +139,15 @@ func tokenize(_ source: String) throws -> (tokens: [Token], finalLineEnd: Source
         case "|":
             kind = .pipe
         case ":":
-            guard index < characters.count, characters[index] == ":" else {
-                throw SourceError(code: .incompleteComment, span: span(from: start, to: index),
-                                  message: "Expected '::' to start a comment.")
-            }
-            commentStart = start
-            index += 1
-            while index < characters.count, characters[index] != "\n",
-                  characters[index] != "\r\n", characters[index] != "\r" {
+            if index < characters.count, characters[index] == ":" {
+                commentStart = start
                 index += 1
+                while index < characters.count, !isSourceLineBreak(characters[index]) {
+                    index += 1
+                }
+                continue
             }
-            continue
+            kind = .colon
         case let digit where digit.isASCII && digit.isNumber:
             while index < characters.count, characters[index].isASCII, characters[index].isNumber {
                 index += 1
@@ -152,14 +159,13 @@ func tokenize(_ source: String) throws -> (tokens: [Token], finalLineEnd: Source
                 index += 1
             }
             let word = String(characters[start..<index])
-            guard word == "print" else {
-                throw SourceError(code: .unknownWord, span: span(from: start, to: index),
-                                  message: "Unknown word '\(word)'.")
+            if word == "print" {
+                kind = .printKeyword
+            } else {
+                kind = .unknownWord(word)
             }
-            kind = .printKeyword
         default:
-            throw SourceError(code: .unexpectedCharacter, span: span(from: start, to: index),
-                              message: "Unexpected character \(describeCharacter(character)).")
+            kind = .invalidCharacter(character)
         }
         tokens.append(Token(kind: kind, span: span(from: start, to: index)))
     }
@@ -206,6 +212,17 @@ struct LocatedInstruction {
     let instruction: Instruction
 }
 
+func expected(_ expectation: String, found token: Token?, at lineEnd: SourceSpan, code: DiagnosticCode,
+              hint: String? = nil) -> SourceError {
+    let found = token?.kind.description ?? "end of line"
+    var nextStep = hint
+    if case .invalidCharacter("\u{00A0}")? = token?.kind {
+        nextStep = "Replace the no-break space with a regular space."
+    }
+    return SourceError(code: code, span: token?.span ?? lineEnd,
+                       message: "Expected \(expectation), but found \(found).", hint: nextStep)
+}
+
 func parseFactor(from remaining: inout ArraySlice<Token>, lineEnd: SourceSpan, depth: Int, after: String?) throws -> Factor {
     let next = remaining.popFirst()
     let span = next?.span ?? lineEnd
@@ -221,13 +238,22 @@ func parseFactor(from remaining: inout ArraySlice<Token>, lineEnd: SourceSpan, d
         let expression = try parseExpression(from: &remaining, lineEnd: lineEnd, depth: depth + 1, after: "(")
         let close = remaining.popFirst()
         guard case .rightParen? = close?.kind else {
-            throw SourceError(code: .expectedClosingParenthesis, span: close?.span ?? lineEnd,
-                              message: "Expected ')' to close the group.")
+            throw expected("')' to close the group", found: close, at: lineEnd, code: .expectedClosingParenthesis,
+                           hint: close == nil ? "Add ')' at the caret to close the group." : nil)
         }
         return .group(expression)
     default:
         let context = after.map { " after '\($0)'" } ?? ""
-        throw SourceError(code: .expectedOperand, span: span, message: "Expected a number or '('\(context).")
+        let hint: String?
+        switch next?.kind {
+        case .invalidCharacter:
+            hint = "Try replacing the marked character with a number, such as 3."
+        case nil, .pipe, .rightParen:
+            hint = "Add a value at the caret, such as 3."
+        default:
+            hint = nil
+        }
+        throw expected("a number or '('\(context)", found: next, at: lineEnd, code: .expectedOperand, hint: hint)
     }
 }
 
@@ -287,13 +313,12 @@ func parse(_ tokens: [Token], finalLineEnd: SourceSpan) throws -> [LocatedInstru
 
             if let next = remaining.popFirst() {
                 guard case .pipe = next.kind else {
-                    throw SourceError(code: .unexpectedToken, span: next.span,
-                                      message: "Unexpected \(next.kind) after the expression. Expected '| print' or end of line.")
+                    throw expected("'| print' or end of line after the expression", found: next, at: lineEnd,
+                                   code: .unexpectedToken)
                 }
                 let destination = remaining.popFirst()
                 guard case .printKeyword? = destination?.kind else {
-                    throw SourceError(code: .expectedPrint, span: destination?.span ?? lineEnd,
-                                      message: "Expected 'print' after '|'.")
+                    throw expected("'print' after '|'", found: destination, at: lineEnd, code: .expectedPrint)
                 }
                 instruction = .printValue(expression)
             } else {
@@ -302,14 +327,15 @@ func parse(_ tokens: [Token], finalLineEnd: SourceSpan) throws -> [LocatedInstru
         case .pipe:
             throw SourceError(code: .unexpectedLeadingPipe, span: first.span,
                               message: "A leading '|' must immediately follow an expression line without a print destination.")
+        case .colon:
+            throw expected("'::' to start a comment", found: first, at: lineEnd, code: .incompleteComment)
         default:
-            throw SourceError(code: .unexpectedStatementStart, span: first.span,
-                              message: "Expected a number, '(', or 'print' at the start of the line.")
+            throw expected("a number, '(', or 'print' at the start of the line", found: first, at: lineEnd,
+                           code: .unexpectedStatementStart)
         }
 
         if let extra = remaining.first {
-            throw SourceError(code: .unexpectedToken, span: extra.span,
-                              message: "Unexpected \(extra.kind) after a complete instruction.")
+            throw expected("end of line after the instruction", found: extra, at: lineEnd, code: .unexpectedToken)
         }
         instructions.append(LocatedInstruction(line: first.span.line, instruction: instruction))
     }
@@ -386,13 +412,50 @@ func writeError(_ message: String) {
     FileHandle.standardError.write(Data("\(message)\n".utf8))
 }
 
-func writeSourceError(_ error: Error, sourceName: String) {
+func sourceForDisplay(_ text: String) -> String {
+    var display = ""
+    for scalar in text.unicodeScalars {
+        if scalar == "\t" {
+            display += "    "
+            continue
+        }
+        switch scalar.properties.generalCategory {
+        case .control, .format, .lineSeparator, .paragraphSeparator:
+            display += "\\u{\(String(scalar.value, radix: 16, uppercase: true))}"
+        default:
+            display.unicodeScalars.append(scalar)
+        }
+    }
+    return display
+}
+
+func writeSourceError(_ error: Error, source: String, sourceName: String) {
     guard let diagnostic = error as? SourceError else {
         writeError(error.localizedDescription)
         return
     }
     let span = diagnostic.span
-    writeError("\(sourceName):\(span.line):\(span.startColumn)-\(span.endColumn): error[\(diagnostic.code.rawValue)]: \(diagnostic.message)")
+    let line = source.split(omittingEmptySubsequences: false, whereSeparator: isSourceLineBreak)[span.line - 1]
+    let start = line.index(line.startIndex, offsetBy: span.startColumn - 1)
+    let end = line.index(start, offsetBy: span.endColumn - span.startColumn)
+    let before = sourceForDisplay(String(line[..<start]))
+    let marked = sourceForDisplay(String(line[start..<end]))
+    let after = sourceForDisplay(String(line[end...]))
+    let indent = String(repeating: " ", count: before.reduce(0) { $0 + cellWidth($1) })
+    let underline = String(repeating: "~", count: max(0, marked.reduce(0) { $0 + cellWidth($1) } - 1))
+    let lineNumber = String(span.line)
+    let gutter = String(repeating: " ", count: lineNumber.count)
+    var output = """
+        Error: \(diagnostic.message)
+         --> \(sourceForDisplay(sourceName)):\(span.line):\(span.startColumn)
+        \(gutter) |
+        \(lineNumber) | \(before)\(marked)\(after)
+        \(gutter) | \(indent)^\(underline)
+        """
+    if let hint = diagnostic.hint {
+        output += "\n\(gutter) = \(hint)"
+    }
+    writeError(output)
 }
 
 func execute(_ instructions: [LocatedInstruction], trace: Bool, echoExpressions: Bool) throws {
@@ -419,15 +482,22 @@ func execute(_ instructions: [LocatedInstruction], trace: Bool, echoExpressions:
     }
 }
 
-func runSource(_ source: String, trace: Bool, echoExpressions: Bool = false) throws {
-    let (tokens, finalLineEnd) = try tokenize(source)
-    let instructions = try parse(tokens, finalLineEnd: finalLineEnd)
-    try execute(instructions, trace: trace, echoExpressions: echoExpressions)
+func runSource(_ source: String, named sourceName: String, trace: Bool, echoExpressions: Bool = false) -> Bool {
+    do {
+        let (tokens, finalLineEnd) = tokenize(source)
+        let instructions = try parse(tokens, finalLineEnd: finalLineEnd)
+        try execute(instructions, trace: trace, echoExpressions: echoExpressions)
+        return true
+    } catch {
+        writeSourceError(error, source: source, sourceName: sourceName)
+        return false
+    }
 }
 
 @main
 struct Unlang {
     static func main() {
+        _ = setlocale(LC_CTYPE, "")
         let arguments = CommandLine.arguments.dropFirst()
         if arguments.elementsEqual(["--version"]) {
             print("unlang \(version)")
@@ -437,7 +507,7 @@ struct Unlang {
         if arguments.isEmpty, isatty(STDIN_FILENO) == 1, isatty(STDOUT_FILENO) == 1 {
             do {
                 try runREPL { source in
-                    try runSource(source, trace: false, echoExpressions: true)
+                    _ = runSource(source, named: "<repl>", trace: false, echoExpressions: true)
                 }
             } catch {
                 writeError(error.localizedDescription)
@@ -455,19 +525,22 @@ struct Unlang {
         }
 
         do {
+            let source: String
             if path == "-" {
                 let bytes = try FileHandle.standardInput.readToEnd() ?? Data()
-                guard let source = String(data: bytes, encoding: .utf8) else {
+                guard let decoded = String(data: bytes, encoding: .utf8) else {
                     writeError("Standard input is not valid UTF-8.")
                     exit(EXIT_FAILURE)
                 }
-                try runSource(source, trace: trace)
+                source = decoded
             } else {
-                let source = try String(contentsOfFile: path, encoding: .utf8)
-                try runSource(source, trace: trace)
+                source = try String(contentsOfFile: path, encoding: .utf8)
+            }
+            if !runSource(source, named: path == "-" ? "<stdin>" : path, trace: trace) {
+                exit(EXIT_FAILURE)
             }
         } catch {
-            writeSourceError(error, sourceName: path == "-" ? "<stdin>" : path)
+            writeError(error.localizedDescription)
             exit(EXIT_FAILURE)
         }
     }
