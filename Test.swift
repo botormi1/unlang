@@ -95,6 +95,8 @@ func testCases(in work: URL) throws -> [TestCase] {
     try Data(":: a comment\r\n\t0\t+\t0\t->\tprint\r\n\r\nprint\r\n9 -> print".utf8).write(to: lineEndings)
     try Data("7 -> print:: zażółć gęślą jaźń".utf8).write(to: commentAtEOF)
 
+    let usage = ExpectedError.exact("Usage: unlang [--trace] <source-file>\n")
+
     return [
         TestCase(name: "Lesson 1", arguments: ["tests/fixtures/lesson-01.unlang"], stdout: "5\n5\n"),
         TestCase(name: "Lesson 2", arguments: ["tests/fixtures/lesson-02.unlang"], stdout: "5\n\n7\n"),
@@ -161,12 +163,12 @@ func testCases(in work: URL) throws -> [TestCase] {
             status: 1,
             stderr: .exact("Line 1: Unexpected plus after the expression. Expected '-> print' or end of line.\n")
         ),
-        TestCase(name: "no source argument", arguments: [], status: 1, stderr: .exact("Usage: unlang <source-file>\n")),
+        TestCase(name: "no source argument", arguments: [], status: 1, stderr: usage),
         TestCase(
             name: "too many source arguments",
             arguments: ["tests/fixtures/lesson-01.unlang", "tests/fixtures/lesson-02.unlang"],
             status: 1,
-            stderr: .exact("Usage: unlang <source-file>\n")
+            stderr: usage
         ),
         // macOS can localize this error message.
         TestCase(
@@ -175,6 +177,54 @@ func testCases(in work: URL) throws -> [TestCase] {
             status: 1,
             stderr: .nonEmpty
         ),
+        TestCase(
+            name: "trace printed and discarded addition",
+            arguments: ["--trace", "tests/fixtures/lesson-05.unlang"],
+            stdout: "5\n",
+            stderr: .exact("[trace] line 1: 3 (discarded)\n[trace] line 2: 5 (printing)\n")
+        ),
+        TestCase(
+            name: "trace discarded values without program output",
+            arguments: ["--trace", "tests/fixtures/discard.unlang"],
+            stderr: .exact("[trace] line 1: 42 (discarded)\n[trace] line 2: 3 (discarded)\n")
+        ),
+        TestCase(
+            name: "trace skips comments and empty lines but reports a printed blank line",
+            arguments: ["--trace", lineEndings.path],
+            stdout: "0\n\n9\n",
+            stderr: .exact("""
+                [trace] line 2: 0 (printing)
+                [trace] line 4: printing a blank line
+                [trace] line 5: 9 (printing)
+
+                """)
+        ),
+        TestCase(
+            name: "runtime error keeps earlier trace and output",
+            arguments: ["--trace", "tests/fixtures/discarded-overflow.unlang"],
+            status: 1,
+            stdout: "7\n",
+            stderr: .exact("""
+                [trace] line 1: 7 (printing)
+                Line 4: Sum of 9223372036854775807 and 1 is too large. The maximum is 9223372036854775807.
+
+                """)
+        ),
+        TestCase(
+            name: "parse error produces no execution trace",
+            arguments: ["--trace", "tests/fixtures/missing-operand.unlang"],
+            status: 1,
+            stderr: .exact("Line 4: Expected a number after '+'.\n")
+        ),
+        TestCase(
+            name: "lex error produces no execution trace",
+            arguments: ["--trace", "tests/fixtures/unknown-word.unlang"],
+            status: 1,
+            stderr: .exact("Line 4: Unknown word 'echo'.\n")
+        ),
+        TestCase(name: "trace without a source argument", arguments: ["--trace"], status: 1, stderr: usage),
+        TestCase(name: "unknown flag", arguments: ["--verbose"], status: 1, stderr: usage),
+        TestCase(name: "unknown flag after trace", arguments: ["--trace", "--verbose"], status: 1, stderr: usage),
     ]
 }
 

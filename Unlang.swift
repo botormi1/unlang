@@ -174,32 +174,47 @@ func evaluate(_ expression: Expression, line: Int) throws -> Int64 {
     }
 }
 
-func execute(_ instructions: [LocatedInstruction]) throws {
+func writeError(_ message: String) {
+    FileHandle.standardError.write(Data("\(message)\n".utf8))
+}
+
+func execute(_ instructions: [LocatedInstruction], trace: Bool) throws {
     for entry in instructions {
         switch entry.instruction {
         case .printValue(let expression):
             let value = try evaluate(expression, line: entry.line)
+            if trace {
+                writeError("[trace] line \(entry.line): \(value) (printing)")
+            }
             print(value)
         case .printBlankLine:
+            if trace {
+                writeError("[trace] line \(entry.line): printing a blank line")
+            }
             print()
         case .discardValue(let expression):
-            _ = try evaluate(expression, line: entry.line)
+            let value = try evaluate(expression, line: entry.line)
+            if trace {
+                writeError("[trace] line \(entry.line): \(value) (discarded)")
+            }
         }
     }
 }
 
-guard CommandLine.arguments.count == 2 else {
-    FileHandle.standardError.write(Data("Usage: unlang <source-file>\n".utf8))
+let arguments = CommandLine.arguments.dropFirst()
+let trace = arguments.first == "--trace"
+let sourceArguments = trace ? arguments.dropFirst() : arguments
+guard sourceArguments.count == 1, let path = sourceArguments.first, !path.hasPrefix("-") else {
+    writeError("Usage: unlang [--trace] <source-file>")
     exit(EXIT_FAILURE)
 }
 
 do {
-    let path = CommandLine.arguments[1]
     let source = try String(contentsOfFile: path, encoding: .utf8)
     let tokens = try tokenize(source)
     let instructions = try parse(tokens)
-    try execute(instructions)
+    try execute(instructions, trace: trace)
 } catch {
-    FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))
+    writeError(error.localizedDescription)
     exit(EXIT_FAILURE)
 }

@@ -1,2 +1,5 @@
-:: Add one to reach the largest supported integer.
-9223372036854775806 + 1 -> print
+:: my comment
+1 + 2
+3 -> print
+print
+10 + 20 -> print :: my comment
