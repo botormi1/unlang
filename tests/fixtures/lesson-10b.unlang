@@ -1,0 +1,9 @@
+2 + 3
+  -> print
+
+10 + 20 :: comment
+
+1 + 2 + 3 :: comment
+  -> print
+
+:: comment

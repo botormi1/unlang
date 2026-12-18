@@ -1,19 +1,19 @@
 #!/bin/sh
 set -eu
 
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
-swift Test.swift
+swift tests/RunTests.swift
 mkdir -p "$HOME/.local/bin"
 install -m 755 .build/unlang "$HOME/.local/bin/unlang"
 
 work_dir=$(mktemp -d "$PWD/.build/install.XXXXXX")
 trap 'rm -rf "$work_dir"' EXIT
 
-printf '14\n10\n26\n11\n' > "$work_dir/expected"
+printf '24\n62\n84\n' > "$work_dir/expected"
 "$HOME/.local/bin/unlang" lesson.unlang > "$work_dir/actual"
 diff -u "$work_dir/expected" "$work_dir/actual"
-printf '%s\n' 'Installed unlang passed the Lesson 12 check.'
+printf '%s\n' 'Installed unlang passed the Lesson 13 check.'
 
 vscode_app_cli='/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code'
 if command -v code >/dev/null 2>&1; then
@@ -26,7 +26,7 @@ else
 fi
 
 extension_id=botormi1.unlang
-extension_dir="$PWD/vscode-unlang"
+extension_dir="$PWD/vscode-extension"
 grammar_path=syntaxes/unlang.tmLanguage.json
 
 if ! command -v node >/dev/null 2>&1; then
@@ -64,7 +64,7 @@ vsix="$work_dir/unlang.vsix"
 if ! (cd "$extension_dir" && npx --yes @vscode/vsce@4.1.1 package --out "$vsix" --allow-missing-repository) ||
     ! "$vscode_cli" --install-extension "$vsix" --force ||
     ! extension_is_current; then
-    printf '%s\n' 'VS Code extension update failed. Fix the error above and rerun ./build-and-install from the snapshot folder.' >&2
+    printf '%s\n' 'VS Code extension update failed. Fix the error above and rerun ./scripts/build-and-install.sh from the project root.' >&2
     exit 1
 fi
 printf '%s\n' 'Installed Unlang syntax highlighting in VS Code.'

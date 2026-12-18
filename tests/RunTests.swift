@@ -133,6 +133,11 @@ func testCases(in work: URL) throws -> [TestCase] {
             arguments: ["tests/fixtures/lesson-12.unlang"],
             stdout: "14\n10\n26\n11\n"
         ),
+        TestCase(
+            name: "Lesson 13 multiplies chains before adding",
+            arguments: ["lesson.unlang"],
+            stdout: "24\n62\n84\n"
+        ),
         TestCase(name: "empty file", arguments: [empty.path]),
         TestCase(name: "comment-only file", arguments: ["tests/fixtures/comment-only.unlang"]),
         TestCase(name: "CRLF, tabs, blank lines and zero addition", arguments: [lineEndings.path], stdout: "0\n\n9\n"),
@@ -182,10 +187,17 @@ func testCases(in work: URL) throws -> [TestCase] {
             stderr: .exact("Line 1: Sum of 9223372036854775806 and 2 is too large. The maximum is 9223372036854775807.\n")
         ),
         TestCase(
-            name: "repeated multiplication remains outside the grammar",
-            arguments: ["tests/fixtures/repeated-multiplication.unlang"],
+            name: "missing operand after a later '*' prevents all execution",
+            arguments: ["tests/fixtures/chained-multiplication-missing-operand.unlang"],
             status: 1,
-            stderr: .exact("Line 1: Unexpected '*' after the expression. Expected '-> print' or end of line.\n")
+            stderr: .exact("Line 2: Expected a number after '*'.\n")
+        ),
+        TestCase(
+            name: "chained multiplication checks each running product for overflow",
+            arguments: ["tests/fixtures/chained-multiplication-overflow.unlang"],
+            status: 1,
+            stdout: "7\n",
+            stderr: .exact("Line 2: Product of 4611686018427387904 and 2 is too large. The maximum is 9223372036854775807.\n")
         ),
         TestCase(
             name: "unknown word prevents all execution",
@@ -320,7 +332,9 @@ func testCases(in work: URL) throws -> [TestCase] {
 }
 
 func runTests() throws -> Int32 {
-    let project = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    let project = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
     let build = project.appendingPathComponent(".build")
     let work = build.appendingPathComponent("unlang-tests-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)

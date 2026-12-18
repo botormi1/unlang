@@ -90,9 +90,9 @@ func tokenize(_ source: String) throws -> [Token] {
     return tokens
 }
 
-enum Term {
-    case number(String)
-    case product(String, String)
+struct Term {
+    let firstFactor: String
+    let multipliers: [String]
 }
 
 struct Expression {
@@ -112,12 +112,15 @@ struct LocatedInstruction {
 }
 
 func parseTerm(_ digits: String, from remaining: inout ArraySlice<Token>, line: Int) throws -> Term {
-    guard case .star? = remaining.first else { return .number(digits) }
-    remaining.removeFirst()
-    guard case .number(let right)? = remaining.popFirst() else {
-        throw SourceError(line: line, message: "Expected a number after '*'.")
+    var multipliers: [String] = []
+    while case .star? = remaining.first {
+        remaining.removeFirst()
+        guard case .number(let right)? = remaining.popFirst() else {
+            throw SourceError(line: line, message: "Expected a number after '*'.")
+        }
+        multipliers.append(right)
     }
-    return .product(digits, right)
+    return Term(firstFactor: digits, multipliers: multipliers)
 }
 
 func parse(_ tokens: [Token]) throws -> [LocatedInstruction] {
@@ -192,18 +195,16 @@ func evaluate(_ expression: Expression, line: Int) throws -> Int64 {
     }
 
     func evaluateTerm(_ term: Term) throws -> Int64 {
-        switch term {
-        case .number(let digits):
-            return try readNumber(digits)
-        case .product(let leftDigits, let rightDigits):
-            let left = try readNumber(leftDigits)
-            let right = try readNumber(rightDigits)
-            let (product, overflow) = left.multipliedReportingOverflow(by: right)
+        var product = try readNumber(term.firstFactor)
+        for digits in term.multipliers {
+            let multiplier = try readNumber(digits)
+            let (nextProduct, overflow) = product.multipliedReportingOverflow(by: multiplier)
             guard !overflow else {
-                throw SourceError(line: line, message: "Product of \(left) and \(right) is too large. The maximum is \(Int64.max).")
+                throw SourceError(line: line, message: "Product of \(product) and \(multiplier) is too large. The maximum is \(Int64.max).")
             }
-            return product
+            product = nextProduct
         }
+        return product
     }
 
     var total = try evaluateTerm(expression.firstTerm)

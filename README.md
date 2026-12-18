@@ -1,14 +1,14 @@
-# Lesson 12 — Operator precedence
+# Lesson 13 — Chained multiplication
 
 From this folder, run the archived suite and example.
 
 ```sh
-swift Test.swift
+swift tests/RunTests.swift
 ./.build/unlang --trace lesson.unlang
 ```
 
-The suite runs 48 checks using its [archived inputs](tests/fixtures/). The example prints `14`, `10`, `26`, and `11`.
+The suite runs 50 checks with its [archived fixtures](tests/fixtures/) and `lesson.unlang`. The example prints `24`, `62`, and `84`.
 
-The parser groups each number or two-number product into a term. In `2 + 3 * 4`, it reads `2` as one term and `3 * 4` as the next. The evaluator computes `3 * 4` before adding it to `2`, so the result is `14`. Each term in this snapshot can contain one `*`. Lesson 13 (see `git show lesson-13:README.md`) adds chained multiplication.
+In [Unlang.swift](Unlang.swift), `parseTerm` now collects a number after each `*`. For `2 * 3 * 4`, the evaluator starts at `2`, then multiplies by `3` and by `4`, checking each running product for overflow. In `2 + 3 * 4 * 5`, the entire product is one term. It evaluates to `60` before the addition brings the result to `62`.
 
-The snapshot also includes the [VS Code extension](vscode-unlang/) and the [installer](build-and-install) from this stage. The commands above build locally. Running the installer replaces your installed Unlang command and updates the VS Code extension to the archived version.
+The snapshot also includes the [VS Code extension](vscode-extension/) and the [installer](scripts/build-and-install.sh). The commands above build locally. Running `./scripts/build-and-install.sh` from this folder installs the archived executable in `~/.local/bin` and refreshes the local Unlang extension.
