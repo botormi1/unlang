@@ -592,7 +592,7 @@ func testCases(in work: URL) throws -> [TestCase] {
         TestCase(name: "trace without a source argument", arguments: ["--trace"], status: 1, stderr: usage),
         TestCase(name: "unknown flag", arguments: ["--verbose"], status: 1, stderr: usage),
         TestCase(name: "unknown flag after trace", arguments: ["--trace", "--verbose"], status: 1, stderr: usage),
-        TestCase(name: "version", arguments: ["--version"], stdout: "unlang 0.1.0\n"),
+        TestCase(name: "version", arguments: ["--version"], stdout: "unlang 0.2.0\n"),
         TestCase(
             name: "version with a source argument",
             arguments: ["--version", "tests/fixtures/lesson-05.unlang"],

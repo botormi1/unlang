@@ -1,6 +1,8 @@
 # Unlang
 
-## Current lesson · 19 — Local Git
+## Current lesson · 20 — Private GitHub release
+
+Unlang 0.2.0 brings together the pipe syntax and the terminal REPL. The `lesson-20` and `v0.2.0` tags point to the release commit.
 
 Lesson 19 introduced Git as the checkpoint for each finished lesson. The `lesson-19` tag names that stage in the reconstructed history. Build output, Finder metadata, dependency folders, and packaged VS Code extensions are ignored.
 
@@ -70,3 +72,11 @@ git worktree add --detach ../unlang-lesson-10 lesson-10
 ```
 
 A separate worktree lets you explore an earlier lesson while keeping your current files in place. The intermediate stages have their own tags, `lesson-04alpha` and `lesson-06-bash`.
+
+## Planning notes
+
+- [Lessons 01–04](plans/lessons-01-04.md)
+- [Lessons 05–08](plans/lessons-05-08.md)
+- [Lessons 09–12](plans/lessons-09-12.md)
+- [Lessons 13–16](plans/lessons-13-16.md)
+- [Lessons 17–20](plans/lessons-17-20.md)

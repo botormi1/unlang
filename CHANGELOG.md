@@ -1,6 +1,6 @@
 # Unlang release notes
 
-## Unreleased
+## 0.2.0
 
 - Open the interactive prompt with `unlang`. Enter submits and displays bare expressions. Use Shift+Enter where supported or Control-J for a continuation.
 - In the prompt, Control-C erases the current line in place. Press it twice in succession to erase the whole entry. Submit `.quit` to exit.

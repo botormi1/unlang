@@ -15,7 +15,7 @@ printf '5\n20\n7\n' > "$work_dir/expected"
 diff -u "$work_dir/expected" "$work_dir/actual"
 "$HOME/.local/bin/unlang" - < script.unlang > "$work_dir/actual-stdin"
 diff -u "$work_dir/expected" "$work_dir/actual-stdin"
-printf '%s\n' 'Installed unlang passed the Lesson 18 file and standard input checks.'
+printf '%s\n' 'Installed unlang passed the file and standard input checks.'
 
 vscode_app_cli='/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code'
 if command -v code >/dev/null 2>&1; then
