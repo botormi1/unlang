@@ -75,18 +75,28 @@ func tokenize(_ source: String) throws -> [Token] {
     return tokens
 }
 
-enum Instruction {
-    case printNumber(String)
-    case printBlankLine
-    case discardNumber(String)
+enum Expression {
+    case number(String)
+    case addition(String, String)
 }
 
-func parse(_ tokens: [Token]) throws -> [Instruction] {
+enum Instruction {
+    case printValue(Expression)
+    case printBlankLine
+    case discardValue(Expression)
+}
+
+struct LocatedInstruction {
+    let line: Int
+    let instruction: Instruction
+}
+
+func parse(_ tokens: [Token]) throws -> [LocatedInstruction] {
     let lines = tokens.split(omittingEmptySubsequences: false) { token in
         if case .newline = token { return true }
         return false
     }
-    var instructions: [Instruction] = []
+    var instructions: [LocatedInstruction] = []
 
     for (offset, tokensOnLine) in lines.enumerated() {
         let line = offset + 1
@@ -98,16 +108,27 @@ func parse(_ tokens: [Token]) throws -> [Instruction] {
         case .printKeyword:
             instruction = .printBlankLine
         case .number(let digits):
+            let expression: Expression
+            if case .plus? = remaining.first {
+                remaining.removeFirst()
+                guard case .number(let right)? = remaining.popFirst() else {
+                    throw SourceError(line: line, message: "Expected a number after '+'.")
+                }
+                expression = .addition(digits, right)
+            } else {
+                expression = .number(digits)
+            }
+
             if let next = remaining.popFirst() {
                 guard case .arrow = next else {
-                    throw SourceError(line: line, message: "Unexpected \(next) after \(digits). Expected '-> print' or end of line.")
+                    throw SourceError(line: line, message: "Unexpected \(next) after the expression. Expected '-> print' or end of line.")
                 }
                 guard case .printKeyword? = remaining.popFirst() else {
                     throw SourceError(line: line, message: "Expected 'print' after '->'.")
                 }
-                instruction = .printNumber(digits)
+                instruction = .printValue(expression)
             } else {
-                instruction = .discardNumber(digits)
+                instruction = .discardValue(expression)
             }
         default:
             throw SourceError(line: line, message: "Expected a number or 'print' at the start of the line.")
@@ -116,21 +137,44 @@ func parse(_ tokens: [Token]) throws -> [Instruction] {
         if let extra = remaining.first {
             throw SourceError(line: line, message: "Unexpected \(extra) after a complete instruction.")
         }
-        instructions.append(instruction)
+        instructions.append(LocatedInstruction(line: line, instruction: instruction))
     }
 
     return instructions
 }
 
-func execute(_ instructions: [Instruction]) {
-    for instruction in instructions {
-        switch instruction {
-        case .printNumber(let digits):
-            print(digits)
+func evaluate(_ expression: Expression, line: Int) throws -> Int64 {
+    func readNumber(_ digits: String) throws -> Int64 {
+        guard let value = Int64(digits) else {
+            throw SourceError(line: line, message: "Number '\(digits)' is too large. The maximum is \(Int64.max).")
+        }
+        return value
+    }
+
+    switch expression {
+    case .number(let digits):
+        return try readNumber(digits)
+    case .addition(let leftDigits, let rightDigits):
+        let left = try readNumber(leftDigits)
+        let right = try readNumber(rightDigits)
+        let (sum, overflow) = left.addingReportingOverflow(right)
+        guard !overflow else {
+            throw SourceError(line: line, message: "Sum of \(left) and \(right) is too large. The maximum is \(Int64.max).")
+        }
+        return sum
+    }
+}
+
+func execute(_ instructions: [LocatedInstruction]) throws {
+    for entry in instructions {
+        switch entry.instruction {
+        case .printValue(let expression):
+            let value = try evaluate(expression, line: entry.line)
+            print(value)
         case .printBlankLine:
             print()
-        case .discardNumber:
-            continue
+        case .discardValue(let expression):
+            _ = try evaluate(expression, line: entry.line)
         }
     }
 }
@@ -145,7 +189,7 @@ do {
     let source = try String(contentsOfFile: path, encoding: .utf8)
     let tokens = try tokenize(source)
     let instructions = try parse(tokens)
-    execute(instructions)
+    try execute(instructions)
 } catch {
     FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))
     exit(EXIT_FAILURE)

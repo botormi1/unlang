@@ -1,4 +1,4 @@
-# Lesson 2 — From tokens to instructions
+# Lesson 3 — From an expression to a value
 
 Run the archived lesson from this folder:
 
@@ -6,50 +6,52 @@ Run the archived lesson from this folder:
 swift Unlang.swift lesson.unlang
 ```
 
-It prints `5`, then a blank line, then `7`. Lesson 1 showed you the tokens. This lesson takes those tokens, checks whether they form instructions, and carries out those instructions. See the lesson 1 walkthrough (see `git show lesson-01:README.md`) for how the tokenizer works.
+You’ll see `5`, a blank line, then `7`. The sample also contains `10 + 20`, which calculates `30` and discards it. The lesson 2 walkthrough (see `git show lesson-02:README.md`) covers how the parser groups tokens into instructions.
 
-## `Instruction` gives each valid line a meaning
+## An expression describes how to get a value
 
-The tokenizer still sees `5 -> print` as three pieces: `number(5)`, `arrow`, and `print`. The parser turns those pieces into a single Swift value, `.printNumber("5")`. That value describes what to do. We use a Swift `enum` again because there are only three possibilities at this stage.
+The new Swift `Expression` enum has two cases: `.number(String)` for one number and `.addition(String, String)` for two numbers joined by `+`. The tokenizer already knew about `+`. This lesson teaches the parser what the token means between two numbers.
 
-| Unlang line | Swift instruction | What execution does |
+| Unlang source | Expression the parser builds | Instruction that uses it |
 | --- | --- | --- |
-| `5 -> print` | `.printNumber("5")` | Prints `5` and a newline |
-| `print` | `.printBlankLine` | Prints a newline |
-| `5` | `.discardNumber("5")` | Moves to the next line without printing |
+| `7 -> print` | `.number("7")` | `.printValue` |
+| `2 + 3 -> print` | `.addition("2", "3")` | `.printValue` |
+| `2 + 3` | `.addition("2", "3")` | `.discardValue` |
 
-For this lesson, a number still carries its original digits as a Swift `String`. In lesson 3, we'll give those digits a numeric value so the interpreter can add numbers and check their range.
+Notice that the last two lines contain the same expression. The instruction decides what happens to the value after it is calculated. Bare `print` still uses `.printBlankLine` because there is no expression to evaluate.
 
-## `parse` checks one line at a time
+## The parser looks for one `+`
 
-The parser splits the tokens at `.newline`. It keeps the empty pieces in that split so there is still a one-to-one match with source line numbers. Then it skips empty lines when looking for instructions. If line 2 is blank and line 3 has an error, the report still says line 3.
+After reading the first number, `parse` peeks at `remaining.first`. If the next token is `.plus`, it consumes the `+` and expects one more number. Otherwise, the first number is the whole expression. Once the expression is complete, the line can end or continue with `-> print`. That’s why `2 + 3 + 4` still gives a syntax error. A second `+` is outside the expression shape this parser knows.
 
-For each line, `remaining` starts as the tokens on that line. `popFirst()` takes the next token off the front and gives it back to us. Moving through `5 -> print`, the parser finds a number first, then verifies that the following tokens are an arrow and `print`. Once it has a complete instruction, it checks for leftover tokens before adding the instruction to the list.
+The parser still stores the digits as text. It now also stores each instruction’s original line number in a `LocatedInstruction`. This lets the evaluator report where a number problem happened, even after the parser has skipped blank lines.
+
+## The evaluator calculates and checks the result
+
+`evaluate` turns an `Expression` into a Swift `Int64`. Its local `readNumber` function calls `Int64(digits)`. This returns an optional. If the digits describe a number that fits, the optional contains the value. If the digits are too large, it returns `nil` and `readNumber` throws a `SourceError`. The largest supported value is `9223372036854775807`.
+
+In an addition, both operands can fit even when their sum is too large. This call gives Swift two answers:
 
 ```swift
-guard case .printKeyword? = remaining.popFirst() else {
-    throw SourceError(line: line, message: "Expected 'print' after '->'.")
-}
+let (sum, overflow) = left.addingReportingOverflow(right)
 ```
 
-`popFirst()` returns an optional because the line might have ended already. The `?` in the pattern means “match a token that exists and is `.printKeyword`.” A missing token or a different token goes to the `else` branch.
+`sum` is the value we can use if `overflow` is `false`. If `overflow` is `true`, `evaluate` throws an error instead of using that value. The check gives Unlang a chance to report the problem without crashing the Swift process.
 
-## Why `1 2 + 3` now fails
+`execute` calls `evaluate` for both `.printValue` and `.discardValue`. With `.discardValue`, `_ = try evaluate(...)` means “calculate it and throw away the result.” The `try` still matters. A silent line can fail if the calculation overflows.
 
-The lexer can recognize every token in `1 2 + 3`. The parser reads `1` as the beginning of an instruction, then reaches `2`. In this lesson, the line could end after `1` or continue with `-> print`. The second number fits neither form, so the error points to that token. Addition is the next lesson, and even with addition the two adjacent numbers will need an operator between them.
+## Try a syntax error and an evaluation error
 
-Both stages now use the name `SourceError`. The message still includes the source line. The lexer reports problems recognizing the pieces, and the parser reports problems putting the pieces together.
-
-## `execute` runs only after the whole file parses
-
-At the bottom of the Swift file, the command-line code now calls `tokenize`, then `parse`, then `execute`. `parse` has to return the complete instruction list before `execute` starts. `execute` walks that list from top to bottom and uses a Swift `switch` to do each instruction’s work. It can use the parsed instruction directly without inspecting the arrow or the keyword again.
-
-Try this in a copy of the sample:
+In a copy of the sample, try these two files separately:
 
 ```text
 5 -> print
-
-1 2 + 3 -> print
+7 + -> print
 ```
 
-You should get an error on line 3, and the `5` should never appear as program output. Then replace the last line with `7 -> print` and run it again. The blank source line is skipped, so `5` and `7` print on consecutive lines. A bare `print` on line 2 would put a blank line between them.
+```text
+5 -> print
+9223372036854775807 + 1
+```
+
+In the first file, `parse` finds the missing operand on line 2 and execution never starts. In the second, both lines have valid syntax. You see `5` before the evaluator reaches line 2 and reports the overflow.
