@@ -16,6 +16,8 @@ enum Token: CustomStringConvertible {
     case number(String)
     case additiveOperator(AdditiveOperator)
     case multiplicativeOperator(MultiplicativeOperator)
+    case leftParen
+    case rightParen
     case arrow
     case printKeyword
     case newline
@@ -26,6 +28,8 @@ enum Token: CustomStringConvertible {
         case .additiveOperator(.add): "plus"
         case .additiveOperator(.subtract): "'-'"
         case .multiplicativeOperator(let operation): "'\(operation.rawValue)'"
+        case .leftParen: "'('"
+        case .rightParen: "')'"
         case .arrow: "arrow"
         case .printKeyword: "print"
         case .newline: "newline"
@@ -65,6 +69,10 @@ func tokenize(_ source: String) throws -> [Token] {
             tokens.append(.multiplicativeOperator(.multiply))
         case "/":
             tokens.append(.multiplicativeOperator(.divide))
+        case "(":
+            tokens.append(.leftParen)
+        case ")":
+            tokens.append(.rightParen)
         case "-":
             if index < characters.count, characters[index] == ">" {
                 index += 1
@@ -104,14 +112,19 @@ func tokenize(_ source: String) throws -> [Token] {
     return tokens
 }
 
+enum Factor {
+    case number(String)
+    indirect case group(Expression)
+}
+
 struct Term {
-    let firstFactor: String
+    let firstFactor: Factor
     let steps: [MultiplicativeStep]
 }
 
 struct MultiplicativeStep {
     let operation: MultiplicativeOperator
-    let factor: String
+    let factor: Factor
 }
 
 struct AdditiveStep {
@@ -135,16 +148,46 @@ struct LocatedInstruction {
     let instruction: Instruction
 }
 
-func parseTerm(_ digits: String, from remaining: inout ArraySlice<Token>, line: Int) throws -> Term {
+func parseFactor(from remaining: inout ArraySlice<Token>, line: Int, depth: Int, after: String?) throws -> Factor {
+    switch remaining.popFirst() {
+    case .number(let digits):
+        return .number(digits)
+    case .leftParen:
+        let maximumDepth = 256
+        guard depth < maximumDepth else {
+            throw SourceError(line: line, message: "Parentheses may nest at most \(maximumDepth) levels.")
+        }
+        let expression = try parseExpression(from: &remaining, line: line, depth: depth + 1, after: "(")
+        guard case .rightParen? = remaining.popFirst() else {
+            throw SourceError(line: line, message: "Expected ')' to close the group.")
+        }
+        return .group(expression)
+    default:
+        let context = after.map { " after '\($0)'" } ?? ""
+        throw SourceError(line: line, message: "Expected a number or '('\(context).")
+    }
+}
+
+func parseTerm(from remaining: inout ArraySlice<Token>, line: Int, depth: Int, after: String?) throws -> Term {
+    let firstFactor = try parseFactor(from: &remaining, line: line, depth: depth, after: after)
     var steps: [MultiplicativeStep] = []
     while case .multiplicativeOperator(let operation)? = remaining.first {
         remaining.removeFirst()
-        guard case .number(let right)? = remaining.popFirst() else {
-            throw SourceError(line: line, message: "Expected a number after '\(operation.rawValue)'.")
-        }
-        steps.append(MultiplicativeStep(operation: operation, factor: right))
+        let factor = try parseFactor(from: &remaining, line: line, depth: depth, after: operation.rawValue)
+        steps.append(MultiplicativeStep(operation: operation, factor: factor))
     }
-    return Term(firstFactor: digits, steps: steps)
+    return Term(firstFactor: firstFactor, steps: steps)
+}
+
+func parseExpression(from remaining: inout ArraySlice<Token>, line: Int, depth: Int = 0, after: String? = nil) throws -> Expression {
+    let firstTerm = try parseTerm(from: &remaining, line: line, depth: depth, after: after)
+    var steps: [AdditiveStep] = []
+    while case .additiveOperator(let operation)? = remaining.first {
+        remaining.removeFirst()
+        let term = try parseTerm(from: &remaining, line: line, depth: depth, after: operation.rawValue)
+        steps.append(AdditiveStep(operation: operation, term: term))
+    }
+    return Expression(firstTerm: firstTerm, steps: steps)
 }
 
 func parse(_ tokens: [Token]) throws -> [LocatedInstruction] {
@@ -159,24 +202,15 @@ func parse(_ tokens: [Token]) throws -> [LocatedInstruction] {
         var remaining = lines[lastLineRead]
         lastLineRead += 1
         let line = lastLineRead
-        guard let first = remaining.popFirst() else { continue }
+        guard let first = remaining.first else { continue }
 
         let instruction: Instruction
         switch first {
         case .printKeyword:
+            remaining.removeFirst()
             instruction = .printBlankLine
-        case .number(let digits):
-            let firstTerm = try parseTerm(digits, from: &remaining, line: line)
-            var steps: [AdditiveStep] = []
-            while case .additiveOperator(let operation)? = remaining.first {
-                remaining.removeFirst()
-                guard case .number(let right)? = remaining.popFirst() else {
-                    throw SourceError(line: line, message: "Expected a number after '\(operation.rawValue)'.")
-                }
-                let term = try parseTerm(right, from: &remaining, line: line)
-                steps.append(AdditiveStep(operation: operation, term: term))
-            }
-            let expression = Expression(firstTerm: firstTerm, steps: steps)
+        case .number, .leftParen:
+            let expression = try parseExpression(from: &remaining, line: line)
 
             // A leading arrow on the next line supplies the print destination.
             if remaining.isEmpty, lastLineRead < lines.count,
@@ -199,7 +233,7 @@ func parse(_ tokens: [Token]) throws -> [LocatedInstruction] {
         case .arrow:
             throw SourceError(line: line, message: "A leading '->' must immediately follow an expression line without a print destination.")
         default:
-            throw SourceError(line: line, message: "Expected a number or 'print' at the start of the line.")
+            throw SourceError(line: line, message: "Expected a number, '(', or 'print' at the start of the line.")
         }
 
         if let extra = remaining.first {
@@ -212,29 +246,43 @@ func parse(_ tokens: [Token]) throws -> [LocatedInstruction] {
 }
 
 func evaluate(_ expression: Expression, line: Int) throws -> Int64 {
-    func readNumber(_ digits: String) throws -> Int64 {
-        guard let value = Int64(digits) else {
-            throw SourceError(line: line, message: "Number '\(digits)' is too large. The maximum is \(Int64.max).")
+    func evaluateFactor(_ factor: Factor) throws -> Int64 {
+        switch factor {
+        case .number(let digits):
+            guard let value = Int64(digits) else {
+                throw SourceError(line: line, message: "Number '\(digits)' is too large. The maximum is \(Int64.max).")
+            }
+            return value
+        case .group(let groupedExpression):
+            return try evaluate(groupedExpression, line: line)
         }
-        return value
+    }
+
+    func rangeError(_ calculation: String, tooSmall: Bool) -> SourceError {
+        let detail = tooSmall ? "too small. The minimum is \(Int64.min)." : "too large. The maximum is \(Int64.max)."
+        return SourceError(line: line, message: "\(calculation) is \(detail)")
     }
 
     func evaluateTerm(_ term: Term) throws -> Int64 {
-        var value = try readNumber(term.firstFactor)
+        var value = try evaluateFactor(term.firstFactor)
         for step in term.steps {
-            let right = try readNumber(step.factor)
+            let right = try evaluateFactor(step.factor)
             switch step.operation {
             case .multiply:
                 let (product, overflow) = value.multipliedReportingOverflow(by: right)
                 guard !overflow else {
-                    throw SourceError(line: line, message: "Product of \(value) and \(right) is too large. The maximum is \(Int64.max).")
+                    throw rangeError("Product of \(value) and \(right)", tooSmall: (value < 0) != (right < 0))
                 }
                 value = product
             case .divide:
                 guard right != 0 else {
                     throw SourceError(line: line, message: "Cannot divide by zero.")
                 }
-                value /= right
+                let (quotient, overflow) = value.dividedReportingOverflow(by: right)
+                guard !overflow else {
+                    throw rangeError("Quotient of \(value) and \(right)", tooSmall: false)
+                }
+                value = quotient
             }
         }
         return value
@@ -247,13 +295,13 @@ func evaluate(_ expression: Expression, line: Int) throws -> Int64 {
         case .add:
             let (sum, overflow) = total.addingReportingOverflow(right)
             guard !overflow else {
-                throw SourceError(line: line, message: "Sum of \(total) and \(right) is too large. The maximum is \(Int64.max).")
+                throw rangeError("Sum of \(total) and \(right)", tooSmall: right < 0)
             }
             total = sum
         case .subtract:
             let (difference, overflow) = total.subtractingReportingOverflow(right)
             guard !overflow else {
-                throw SourceError(line: line, message: "Difference of \(total) and \(right) is too small. The minimum is \(Int64.min).")
+                throw rangeError("Difference of \(total) and \(right)", tooSmall: right > 0)
             }
             total = difference
         }

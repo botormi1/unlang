@@ -10,10 +10,10 @@ install -m 755 .build/unlang "$HOME/.local/bin/unlang"
 work_dir=$(mktemp -d "$PWD/.build/install.XXXXXX")
 trap 'rm -rf "$work_dir"' EXIT
 
-printf '3\n6\n7\n0\n6\n' > "$work_dir/expected"
+printf '14\n20\n12\n-3\n8\n' > "$work_dir/expected"
 "$HOME/.local/bin/unlang" lesson.unlang > "$work_dir/actual"
 diff -u "$work_dir/expected" "$work_dir/actual"
-printf '%s\n' 'Installed unlang passed the Lesson 15 check.'
+printf '%s\n' 'Installed unlang passed the Lesson 16 check.'
 
 vscode_app_cli='/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code'
 if command -v code >/dev/null 2>&1; then

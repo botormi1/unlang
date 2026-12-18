@@ -145,14 +145,67 @@ func testCases(in work: URL) throws -> [TestCase] {
         ),
         TestCase(
             name: "Lesson 15 divides integers at the same precedence as multiplication",
-            arguments: ["lesson.unlang"],
+            arguments: ["tests/fixtures/lesson-15.unlang"],
             stdout: "3\n6\n7\n0\n6\n"
+        ),
+        TestCase(
+            name: "Lesson 16 groups expressions and supports nested parentheses",
+            arguments: ["lesson.unlang"],
+            stdout: "14\n20\n12\n-3\n8\n"
+        ),
+        TestCase(
+            name: "missing closing parenthesis prevents all execution",
+            arguments: ["tests/fixtures/group-missing-close.unlang"],
+            status: 1,
+            stderr: .exact("Line 2: Expected ')' to close the group.\n")
+        ),
+        TestCase(
+            name: "empty group requires an operand",
+            arguments: ["tests/fixtures/group-empty.unlang"],
+            status: 1,
+            stderr: .exact("Line 1: Expected a number or '(' after '('.\n")
+        ),
+        TestCase(
+            name: "extra closing parenthesis is rejected",
+            arguments: ["tests/fixtures/group-extra-close.unlang"],
+            status: 1,
+            stderr: .exact("Line 1: Unexpected ')' after the expression. Expected '-> print' or end of line.\n")
+        ),
+        TestCase(
+            name: "group can evaluate to a zero divisor",
+            arguments: ["tests/fixtures/group-zero-divisor.unlang"],
+            status: 1,
+            stderr: .exact("Line 1: Cannot divide by zero.\n")
+        ),
+        TestCase(
+            name: "dividing the minimum by negative one reports overflow",
+            arguments: ["tests/fixtures/group-division-overflow.unlang"],
+            status: 1,
+            stderr: .exact("Line 1: Quotient of -9223372036854775808 and -1 is too large. The maximum is 9223372036854775807.\n")
+        ),
+        TestCase(
+            name: "multiplying by a negative factor can go below the minimum",
+            arguments: ["tests/fixtures/group-product-overflow.unlang"],
+            status: 1,
+            stderr: .exact("Line 1: Product of 9223372036854775807 and -2 is too small. The minimum is -9223372036854775808.\n")
+        ),
+        TestCase(
+            name: "adding a negative group can go below the minimum",
+            arguments: ["tests/fixtures/group-sum-overflow.unlang"],
+            status: 1,
+            stderr: .exact("Line 1: Sum of -9223372036854775808 and -1 is too small. The minimum is -9223372036854775808.\n")
+        ),
+        TestCase(
+            name: "subtracting a negative group can exceed the maximum",
+            arguments: ["tests/fixtures/group-difference-overflow.unlang"],
+            status: 1,
+            stderr: .exact("Line 1: Difference of 9223372036854775807 and -1 is too large. The maximum is 9223372036854775807.\n")
         ),
         TestCase(
             name: "missing divisor prevents all execution",
             arguments: ["tests/fixtures/division-missing-operand.unlang"],
             status: 1,
-            stderr: .exact("Line 2: Expected a number after '/'.\n")
+            stderr: .exact("Line 2: Expected a number or '(' after '/'.\n")
         ),
         TestCase(
             name: "division by zero in a discarded expression stops execution",
@@ -165,7 +218,7 @@ func testCases(in work: URL) throws -> [TestCase] {
             name: "missing subtraction operand prevents all execution",
             arguments: ["tests/fixtures/subtraction-missing-operand.unlang"],
             status: 1,
-            stderr: .exact("Line 2: Expected a number after '-'.\n")
+            stderr: .exact("Line 2: Expected a number or '(' after '-'.\n")
         ),
         TestCase(
             name: "subtraction accepts the minimum and stops on the first out-of-range difference",
@@ -201,13 +254,13 @@ func testCases(in work: URL) throws -> [TestCase] {
             name: "missing operand prevents all execution",
             arguments: ["tests/fixtures/missing-operand.unlang"],
             status: 1,
-            stderr: .exact("Line 4: Expected a number after '+'.\n")
+            stderr: .exact("Line 4: Expected a number or '(' after '+'.\n")
         ),
         TestCase(
             name: "missing multiplication operand prevents all execution",
             arguments: ["tests/fixtures/multiplication-missing-operand.unlang"],
             status: 1,
-            stderr: .exact("Line 2: Expected a number after '*'.\n")
+            stderr: .exact("Line 2: Expected a number or '(' after '*'.\n")
         ),
         TestCase(
             name: "discarded product overflows and stops execution",
@@ -226,7 +279,7 @@ func testCases(in work: URL) throws -> [TestCase] {
             name: "missing operand after a later '*' prevents all execution",
             arguments: ["tests/fixtures/chained-multiplication-missing-operand.unlang"],
             status: 1,
-            stderr: .exact("Line 2: Expected a number after '*'.\n")
+            stderr: .exact("Line 2: Expected a number or '(' after '*'.\n")
         ),
         TestCase(
             name: "chained multiplication checks each running product for overflow",
@@ -286,7 +339,7 @@ func testCases(in work: URL) throws -> [TestCase] {
             name: "missing operand at the end of a chain prevents all execution",
             arguments: ["tests/fixtures/chained-addition-missing-operand.unlang"],
             status: 1,
-            stderr: .exact("Line 2: Expected a number after '+'.\n")
+            stderr: .exact("Line 2: Expected a number or '(' after '+'.\n")
         ),
         TestCase(
             name: "chained addition checks the running total for overflow",
@@ -345,7 +398,7 @@ func testCases(in work: URL) throws -> [TestCase] {
             name: "parse error produces no execution trace",
             arguments: ["--trace", "tests/fixtures/missing-operand.unlang"],
             status: 1,
-            stderr: .exact("Line 4: Expected a number after '+'.\n")
+            stderr: .exact("Line 4: Expected a number or '(' after '+'.\n")
         ),
         TestCase(
             name: "lex error produces no execution trace",
