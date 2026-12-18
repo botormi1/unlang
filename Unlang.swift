@@ -86,9 +86,9 @@ func tokenize(_ source: String) throws -> [Token] {
     return tokens
 }
 
-enum Expression {
-    case number(String)
-    case addition(String, String)
+struct Expression {
+    let firstNumber: String
+    let addends: [String]
 }
 
 enum Instruction {
@@ -119,16 +119,15 @@ func parse(_ tokens: [Token]) throws -> [LocatedInstruction] {
         case .printKeyword:
             instruction = .printBlankLine
         case .number(let digits):
-            let expression: Expression
-            if case .plus? = remaining.first {
+            var addends: [String] = []
+            while case .plus? = remaining.first {
                 remaining.removeFirst()
                 guard case .number(let right)? = remaining.popFirst() else {
                     throw SourceError(line: line, message: "Expected a number after '+'.")
                 }
-                expression = .addition(digits, right)
-            } else {
-                expression = .number(digits)
+                addends.append(right)
             }
+            let expression = Expression(firstNumber: digits, addends: addends)
 
             if let next = remaining.popFirst() {
                 guard case .arrow = next else {
@@ -162,18 +161,16 @@ func evaluate(_ expression: Expression, line: Int) throws -> Int64 {
         return value
     }
 
-    switch expression {
-    case .number(let digits):
-        return try readNumber(digits)
-    case .addition(let leftDigits, let rightDigits):
-        let left = try readNumber(leftDigits)
-        let right = try readNumber(rightDigits)
-        let (sum, overflow) = left.addingReportingOverflow(right)
+    var total = try readNumber(expression.firstNumber)
+    for digits in expression.addends {
+        let addend = try readNumber(digits)
+        let (sum, overflow) = total.addingReportingOverflow(addend)
         guard !overflow else {
-            throw SourceError(line: line, message: "Sum of \(left) and \(right) is too large. The maximum is \(Int64.max).")
+            throw SourceError(line: line, message: "Sum of \(total) and \(addend) is too large. The maximum is \(Int64.max).")
         }
-        return sum
+        total = sum
     }
+    return total
 }
 
 func writeError(_ message: String) {

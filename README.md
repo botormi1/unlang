@@ -1,13 +1,12 @@
-# Lesson 8 — Version and release
+# Lesson 9 — Chained addition
 
-From this folder, run:
+From this folder, run the archived suite and example.
 
 ```sh
 swift Test.swift
-./.build/unlang --version
-./.build/unlang lesson.unlang
+./.build/unlang --trace lesson.unlang
 ```
 
-The suite runs 35 checks using its [archived inputs](tests/fixtures/). The command reports `unlang 0.1.0`, and the example prints `8`. See the archived [release notes](CHANGELOG.md).
+The suite runs 38 checks using its [archived inputs](tests/fixtures/). The example prints `9`. The trace also shows the discarded sum `10`.
 
-The lesson number is a teaching step. The release version identifies the built command. When preparing a release from this version of the project, update the version in [Unlang.swift](Unlang.swift), the expected `--version` output in [Test.swift](Test.swift), and the release notes before running the suite.
+The parser reads the first number, then uses a `while` loop to read one more number after each `+`. The evaluator adds from left to right. For `2 + 3 + 4`, the running total goes from `2` to `5` to `9`. Each step checks for `Int64` overflow.

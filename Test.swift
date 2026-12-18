@@ -104,6 +104,12 @@ func testCases(in work: URL) throws -> [TestCase] {
         TestCase(name: "Lesson 4 alpha", arguments: ["tests/fixtures/lesson-04alpha.unlang"], stdout: "5\n7\n"),
         TestCase(name: "Lesson 4", arguments: ["tests/fixtures/lesson-04.unlang"], stdout: "5\n"),
         TestCase(name: "Lesson 5", arguments: ["tests/fixtures/lesson-05.unlang"], stdout: "5\n"),
+        TestCase(
+            name: "Lesson 9 prints and discards chained sums",
+            arguments: ["--trace", "tests/fixtures/lesson-09.unlang"],
+            stdout: "9\n",
+            stderr: .exact("[trace] line 1: 9 (printing)\n[trace] line 2: 10 (discarded)\n")
+        ),
         TestCase(name: "empty file", arguments: [empty.path]),
         TestCase(name: "comment-only file", arguments: ["tests/fixtures/comment-only.unlang"]),
         TestCase(name: "CRLF, tabs, blank lines and zero addition", arguments: [lineEndings.path], stdout: "0\n\n9\n"),
@@ -160,8 +166,19 @@ func testCases(in work: URL) throws -> [TestCase] {
         TestCase(
             name: "chained addition",
             arguments: ["tests/fixtures/chained-addition.unlang"],
+            stdout: "6\n"
+        ),
+        TestCase(
+            name: "missing operand at the end of a chain prevents all execution",
+            arguments: ["tests/fixtures/chained-addition-missing-operand.unlang"],
             status: 1,
-            stderr: .exact("Line 1: Unexpected plus after the expression. Expected '-> print' or end of line.\n")
+            stderr: .exact("Line 2: Expected a number after '+'.\n")
+        ),
+        TestCase(
+            name: "chained addition checks the running total for overflow",
+            arguments: ["tests/fixtures/chained-addition-overflow.unlang"],
+            status: 1,
+            stderr: .exact("Line 1: Sum of 9223372036854775807 and 1 is too large. The maximum is 9223372036854775807.\n")
         ),
         TestCase(name: "no source argument", arguments: [], status: 1, stderr: usage),
         TestCase(
