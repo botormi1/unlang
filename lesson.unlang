@@ -1,2 +1,2 @@
-1 + 2
-2 + 3 -> print
+:: Add one to reach the largest supported integer.
+9223372036854775806 + 1 -> print

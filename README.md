@@ -1,10 +1,5 @@
-# Lesson 5 — Standalone command
+# Lesson 6 Bash — Original regression suite
 
-Build and run this snapshot from its folder:
+Run `./test.sh` from this folder. It builds the archived interpreter and runs 23 checks using its [archived inputs](tests/fixtures/). Run `./.build/unlang lesson.unlang` to print the largest supported integer.
 
-```sh
-swiftc Unlang.swift -o unlang
-./unlang lesson.unlang
-```
-
-`swiftc` compiles `Unlang.swift` into the `unlang` executable. When you pass it `lesson.unlang`, the executable reads that file at run time, discards `1 + 2`, and prints `5`. You can inspect the previous example with `git show lesson-04:lesson.unlang`.
+The Swift snapshot of Lesson 6 (see `git show lesson-06:README.md`) runs with `swift Test.swift` from its own folder.

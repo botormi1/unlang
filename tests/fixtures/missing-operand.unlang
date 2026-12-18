@@ -1,0 +1,4 @@
+7 -> print
+
+:: The parser should report the original source line.
+2 + :: The operand is missing.

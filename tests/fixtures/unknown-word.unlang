@@ -1,0 +1,4 @@
+7 -> print
+
+:: The lexer should report the original source line.
+echo
