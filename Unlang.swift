@@ -397,8 +397,10 @@ func writeError(_ message: String) {
 }
 
 func diagnosticPath(_ path: String) -> String {
+    let suffix = ".unlang"
+    let label = path.hasSuffix(suffix) ? path.dropLast(suffix.count) : path[...]
     var display = ""
-    for scalar in path.unicodeScalars {
+    for scalar in label.unicodeScalars {
         switch scalar.properties.generalCategory {
         case .control, .format, .lineSeparator, .paragraphSeparator:
             display += "\\u{\(String(scalar.value, radix: 16, uppercase: true))}"

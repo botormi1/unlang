@@ -5,7 +5,7 @@
 Run `unlang examples/missing-operand.unlang` on [this broken expression](examples/missing-operand.unlang).
 
 ```text
-Error:examples/missing-operand.unlang:1:5: Expected a number or '(' after '+', but found '.'.
+Error:examples/missing-operand:1:5: Expected a number or '(' after '+', but found '.'.
 ```
 
 The tokenizer records the dot at column 5. The parser knows it comes after `+`, where the expression needs another value. Try `2 + .`, `2 + |`, and `2 +` at the prompt to see how the message changes. The [language reference](SPEC.md#when-a-script-fails) explains how to read the location.

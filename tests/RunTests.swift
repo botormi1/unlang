@@ -84,7 +84,8 @@ func check(_ test: TestCase, result: CommandResult) -> Bool {
         stderrMatches = compare("stderr", actual: result.stderr, expected: expected, caseName: test.name)
     case .diagnostic(let line, let column, let precedingTrace):
         let path = test.arguments.last ?? ""
-        let file = path == "-" ? "" : path + ":"
+        let label = path.hasSuffix(".unlang") ? String(path.dropLast(7)) : path
+        let file = path == "-" ? "" : label + ":"
         let prefix = "\(precedingTrace)Error:\(file)\(line):\(column): "
         let actual = String(decoding: result.stderr, as: UTF8.self)
         let message = actual.dropFirst(prefix.count)
@@ -255,7 +256,7 @@ func testCases(in work: URL) throws -> [TestCase] {
     let crlfError = work.appendingPathComponent("CRLF error.unlang")
     let missingAtEOF = work.appendingPathComponent("missing-at-eof.unlang")
     let noBreakSpace = work.appendingPathComponent("no-break-space.unlang")
-    let extraNumber = work.appendingPathComponent("extra-number.unlang")
+    let extraNumber = work.appendingPathComponent("extra-number.txt")
     let nestedTooDeep = work.appendingPathComponent("nested-too-deep.unlang")
     let laterInvalidCharacter = work.appendingPathComponent("later-invalid-character.unlang")
     let controlCharacter = work.appendingPathComponent("control-character.unlang")
@@ -425,16 +426,16 @@ func testCases(in work: URL) throws -> [TestCase] {
             name: "missing operand at the end of input marks an insertion point",
             arguments: [missingAtEOF.path],
             status: 1,
-            stderr: .exact("Error:\(missingAtEOF.path):1:4: Expected a number or '(' after '+', but found end of line.\n")
+            stderr: .exact("Error:\(work.path)/missing-at-eof:1:4: Expected a number or '(' after '+', but found end of line.\n")
         ),
         TestCase(
             name: "an invisible character is identified by name and code point",
             arguments: [noBreakSpace.path],
             status: 1,
-            stderr: .exact("Error:\(noBreakSpace.path):1:10: Expected end of line after the instruction, but found U+00A0 (no-break space).\n")
+            stderr: .exact("Error:\(work.path)/no-break-space:1:10: Expected end of line after the instruction, but found U+00A0 (no-break space).\n")
         ),
         TestCase(
-            name: "unexpected numbers are shown as source text",
+            name: "unexpected numbers are shown as source text and other file extensions are kept",
             arguments: [extraNumber.path],
             status: 1,
             stderr: .exact("Error:\(extraNumber.path):1:7: Expected end of line after the instruction, but found '5'.\n")
@@ -443,19 +444,19 @@ func testCases(in work: URL) throws -> [TestCase] {
             name: "an earlier syntax error gets reported before an invalid character on the next line",
             arguments: [laterInvalidCharacter.path],
             status: 1,
-            stderr: .exact("Error:\(laterInvalidCharacter.path):1:5: Expected a number or '(' after '+', but found '|'.\n")
+            stderr: .exact("Error:\(work.path)/later-invalid-character:1:5: Expected a number or '(' after '+', but found '|'.\n")
         ),
         TestCase(
             name: "control characters are identified by Unicode code point",
             arguments: [controlCharacter.path],
             status: 1,
-            stderr: .exact("Error:\(controlCharacter.path):1:5: Expected a number or '(' after '+', but found U+001B.\n")
+            stderr: .exact("Error:\(work.path)/control-character:1:5: Expected a number or '(' after '+', but found U+001B.\n")
         ),
         TestCase(
             name: "line breaks in file paths are escaped in the diagnostic",
             arguments: [pathWithLineBreak.path],
             status: 1,
-            stderr: .exact("Error:\(work.path)/two\\u{A}lines.unlang:1:5: Expected a number or '(' after '+', but found '.'.\n")
+            stderr: .exact("Error:\(work.path)/two\\u{A}lines:1:5: Expected a number or '(' after '+', but found '.'.\n")
         ),
         TestCase(
             name: "nesting limit points to the opening parenthesis that exceeded it",

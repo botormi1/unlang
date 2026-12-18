@@ -23,7 +23,7 @@ if [ "$status" -ne 1 ] || [ -s "$work_dir/actual" ]; then
     printf '%s\n' 'Expected the diagnostic example to fail with status 1 and no standard output.' >&2
     exit 1
 fi
-printf '%s\n' "Error:examples/missing-operand.unlang:1:5: Expected a number or '(' after '+', but found '.'." > "$work_dir/expected"
+printf '%s\n' "Error:examples/missing-operand:1:5: Expected a number or '(' after '+', but found '.'." > "$work_dir/expected"
 diff -u "$work_dir/expected" "$work_dir/diagnostic"
 printf '%s\n' 'Installed unlang reported the expected one-line diagnostic.'
 
