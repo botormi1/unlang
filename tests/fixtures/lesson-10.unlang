@@ -1,0 +1,6 @@
+2 + 3
+  -> print
+1 + 2 + 3 :: Indentation is optional.
+-> print
+4 + 5
+print

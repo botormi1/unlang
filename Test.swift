@@ -110,6 +110,18 @@ func testCases(in work: URL) throws -> [TestCase] {
             stdout: "9\n",
             stderr: .exact("[trace] line 1: 9 (printing)\n[trace] line 2: 10 (discarded)\n")
         ),
+        TestCase(
+            name: "Lesson 10 continues with a leading arrow and keeps bare print separate",
+            arguments: ["--trace", "tests/fixtures/lesson-10.unlang"],
+            stdout: "5\n6\n\n",
+            stderr: .exact("""
+                [trace] line 1: 5 (printing)
+                [trace] line 3: 6 (printing)
+                [trace] line 5: 9 (discarded)
+                [trace] line 6: printing a blank line
+
+                """)
+        ),
         TestCase(name: "empty file", arguments: [empty.path]),
         TestCase(name: "comment-only file", arguments: ["tests/fixtures/comment-only.unlang"]),
         TestCase(name: "CRLF, tabs, blank lines and zero addition", arguments: [lineEndings.path], stdout: "0\n\n9\n"),
@@ -156,6 +168,24 @@ func testCases(in work: URL) throws -> [TestCase] {
             arguments: ["tests/fixtures/missing-print.unlang"],
             status: 1,
             stderr: .exact("Line 1: Expected 'print' after '->'.\n")
+        ),
+        TestCase(
+            name: "missing print on continuation reports the arrow line and prevents execution",
+            arguments: ["tests/fixtures/continuation-missing-print.unlang"],
+            status: 1,
+            stderr: .exact("Line 3: Expected 'print' after '->'.\n")
+        ),
+        TestCase(
+            name: "leading arrow after a blank line is invalid",
+            arguments: ["tests/fixtures/continuation-after-blank-line.unlang"],
+            status: 1,
+            stderr: .exact("Line 3: A leading '->' must immediately follow an expression line without a print destination.\n")
+        ),
+        TestCase(
+            name: "overflow in a continued instruction reports the expression line",
+            arguments: ["tests/fixtures/continuation-overflow.unlang"],
+            status: 1,
+            stderr: .exact("Line 1: Sum of 9223372036854775807 and 1 is too large. The maximum is 9223372036854775807.\n")
         ),
         TestCase(
             name: "single colon",

@@ -1,4 +1,4 @@
-# Lesson 9 — Chained addition
+# Lesson 10 — Multiline instructions
 
 From this folder, run the archived suite and example.
 
@@ -7,6 +7,6 @@ swift Test.swift
 ./.build/unlang --trace lesson.unlang
 ```
 
-The suite runs 38 checks using its [archived inputs](tests/fixtures/). The example prints `9`. The trace also shows the discarded sum `10`.
+The suite runs 42 checks using its [archived inputs](tests/fixtures/). The example prints `5`, `6`, and a blank line. A leading `->` continues an expression that has no print destination if it appears on the very next line. Indentation is optional. Blank and comment-only lines break the continuation.
 
-The parser reads the first number, then uses a `while` loop to read one more number after each `+`. The evaluator adds from left to right. For `2 + 3 + 4`, the running total goes from `2` to `5` to `9`. Each step checks for `Int64` overflow.
+The trace uses the expression’s line number. If `print` is missing after a continued arrow, the parser reports the arrow’s line number. The bare `print` at the end of the example is its own instruction and prints the blank line.

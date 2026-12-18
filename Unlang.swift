@@ -108,10 +108,12 @@ func parse(_ tokens: [Token]) throws -> [LocatedInstruction] {
         return false
     }
     var instructions: [LocatedInstruction] = []
+    var lastLineRead = 0
 
-    for (offset, tokensOnLine) in lines.enumerated() {
-        let line = offset + 1
-        var remaining = tokensOnLine
+    while lastLineRead < lines.count {
+        var remaining = lines[lastLineRead]
+        lastLineRead += 1
+        let line = lastLineRead
         guard let first = remaining.popFirst() else { continue }
 
         let instruction: Instruction
@@ -129,23 +131,32 @@ func parse(_ tokens: [Token]) throws -> [LocatedInstruction] {
             }
             let expression = Expression(firstNumber: digits, addends: addends)
 
+            // A leading arrow on the next line supplies the print destination.
+            if remaining.isEmpty, lastLineRead < lines.count,
+               case .arrow? = lines[lastLineRead].first {
+                remaining = lines[lastLineRead]
+                lastLineRead += 1
+            }
+
             if let next = remaining.popFirst() {
                 guard case .arrow = next else {
                     throw SourceError(line: line, message: "Unexpected \(next) after the expression. Expected '-> print' or end of line.")
                 }
                 guard case .printKeyword? = remaining.popFirst() else {
-                    throw SourceError(line: line, message: "Expected 'print' after '->'.")
+                    throw SourceError(line: lastLineRead, message: "Expected 'print' after '->'.")
                 }
                 instruction = .printValue(expression)
             } else {
                 instruction = .discardValue(expression)
             }
+        case .arrow:
+            throw SourceError(line: line, message: "A leading '->' must immediately follow an expression line without a print destination.")
         default:
             throw SourceError(line: line, message: "Expected a number or 'print' at the start of the line.")
         }
 
         if let extra = remaining.first {
-            throw SourceError(line: line, message: "Unexpected \(extra) after a complete instruction.")
+            throw SourceError(line: lastLineRead, message: "Unexpected \(extra) after a complete instruction.")
         }
         instructions.append(LocatedInstruction(line: line, instruction: instruction))
     }
