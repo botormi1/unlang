@@ -1,15 +1,15 @@
 # Unlang language reference
 
-This reference describes the language as it works in Lesson 22. Try [the arithmetic example](script.unlang) with `unlang script.unlang`.
+This reference describes the language as it works in Lesson 23. Try [the arithmetic example](script.unlang) with `unlang script.unlang`.
 
 ```unlang
-2 + 3 | print :: Send the sum to print.
+2 + 3 * 4 | print :: Multiply before adding.
 (2 + 3) * 4
   | print :: The pipe can start the next line.
 10-3|print :: Spaces around the pipe are optional.
 ```
 
-The script prints `5`, `20`, and `7`, one number per line. Unlang reads the digits and symbols, groups them into expressions and instructions, then runs the instructions in order.
+The script prints `14`, `20`, and `7`, one number per line. Unlang reads the digits, symbols, and words, groups them into expressions and instructions, then runs the instructions in order.
 
 ## Source lines
 
@@ -21,7 +21,7 @@ The script prints `5`, `20`, and `7`, one number per line. Unlang reads the digi
 
 ## Numbers and arithmetic
 
-Write integer literals with one or more ASCII digits (`0` through `9`). The largest literal is `9223372036854775807`. A subtraction such as `0 - 5` can produce a negative value. A leading minus, as in `-5`, is a syntax error in Lesson 22.
+Write integer literals with one or more ASCII digits (`0` through `9`). The largest literal is `9223372036854775807`. A subtraction such as `0 - 5` can produce a negative value. A leading minus, as in `-5`, is a syntax error in Lesson 23.
 
 | Form | What it does |
 | --- | --- |

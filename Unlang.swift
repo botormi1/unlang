@@ -2,25 +2,13 @@ import Foundation
 
 let version = "0.2.0"
 
-enum AdditiveOperator: String {
-    case add = "+"
-    case subtract = "-"
-}
-
-enum MultiplicativeOperator: String {
-    case multiply = "*"
-    case divide = "/"
-}
-
 enum TokenKind: CustomStringConvertible {
     case number(String)
-    case additiveOperator(AdditiveOperator)
-    case multiplicativeOperator(MultiplicativeOperator)
+    case arithmeticSymbol(Character)
     case leftParen
     case rightParen
     case pipe
-    case printKeyword
-    case unknownWord(String)
+    case word(String)
     case invalidCharacter(Character)
     case colon
     case lineEnd
@@ -28,13 +16,11 @@ enum TokenKind: CustomStringConvertible {
     var description: String {
         switch self {
         case .number(let digits): "'\(digits)'"
-        case .additiveOperator(let operation): "'\(operation.rawValue)'"
-        case .multiplicativeOperator(let operation): "'\(operation.rawValue)'"
+        case .arithmeticSymbol(let symbol): "'\(symbol)'"
         case .leftParen: "'('"
         case .rightParen: "')'"
         case .pipe: "'|'"
-        case .printKeyword: "'print'"
-        case .unknownWord(let word): "'\(word)'"
+        case .word(let word): "'\(word)'"
         case .invalidCharacter(let character): describeCharacter(character)
         case .colon: "':'"
         case .lineEnd: "end of line"
@@ -123,18 +109,12 @@ func tokenize(_ source: String) -> (tokens: [Token], finalLineEnd: SourceSpan) {
             lineStart = index
             commentStart = nil
             continue
-        case "+":
-            kind = .additiveOperator(.add)
-        case "*":
-            kind = .multiplicativeOperator(.multiply)
-        case "/":
-            kind = .multiplicativeOperator(.divide)
+        case "+", "-", "*", "/":
+            kind = .arithmeticSymbol(character)
         case "(":
             kind = .leftParen
         case ")":
             kind = .rightParen
-        case "-":
-            kind = .additiveOperator(.subtract)
         case "|":
             kind = .pipe
         case ":":
@@ -157,12 +137,7 @@ func tokenize(_ source: String) -> (tokens: [Token], finalLineEnd: SourceSpan) {
                   characters[index].isLetter || characters[index].isNumber {
                 index += 1
             }
-            let word = String(characters[start..<index])
-            if word == "print" {
-                kind = .printKeyword
-            } else {
-                kind = .unknownWord(word)
-            }
+            kind = .word(String(characters[start..<index]))
         default:
             kind = .invalidCharacter(character)
         }
@@ -171,6 +146,16 @@ func tokenize(_ source: String) -> (tokens: [Token], finalLineEnd: SourceSpan) {
 
     let lineEnd = commentStart ?? index
     return (tokens, span(from: lineEnd, to: lineEnd))
+}
+
+enum AdditiveOperator: Character {
+    case add = "+"
+    case subtract = "-"
+}
+
+enum MultiplicativeOperator: Character {
+    case multiply = "*"
+    case divide = "/"
 }
 
 enum Factor {
@@ -217,7 +202,7 @@ func expected(_ expectation: String, found token: Token?, at lineEnd: SourceSpan
                        message: "Expected \(expectation), but found \(found).")
 }
 
-func parseFactor(from remaining: inout ArraySlice<Token>, lineEnd: SourceSpan, depth: Int, after: String?) throws -> Factor {
+func parseFactor(from remaining: inout ArraySlice<Token>, lineEnd: SourceSpan, depth: Int, after: Character?) throws -> Factor {
     let next = remaining.popFirst()
     let span = next?.span ?? lineEnd
     switch next?.kind {
@@ -241,10 +226,11 @@ func parseFactor(from remaining: inout ArraySlice<Token>, lineEnd: SourceSpan, d
     }
 }
 
-func parseTerm(from remaining: inout ArraySlice<Token>, lineEnd: SourceSpan, depth: Int, after: String?) throws -> Term {
+func parseTerm(from remaining: inout ArraySlice<Token>, lineEnd: SourceSpan, depth: Int, after: Character?) throws -> Term {
     let firstFactor = try parseFactor(from: &remaining, lineEnd: lineEnd, depth: depth, after: after)
     var steps: [MultiplicativeStep] = []
-    while let token = remaining.first, case .multiplicativeOperator(let operation) = token.kind {
+    while let token = remaining.first, case .arithmeticSymbol(let symbol) = token.kind,
+          let operation = MultiplicativeOperator(rawValue: symbol) {
         remaining.removeFirst()
         let factor = try parseFactor(from: &remaining, lineEnd: lineEnd, depth: depth, after: operation.rawValue)
         steps.append(MultiplicativeStep(operation: operation, span: token.span, factor: factor))
@@ -252,10 +238,11 @@ func parseTerm(from remaining: inout ArraySlice<Token>, lineEnd: SourceSpan, dep
     return Term(firstFactor: firstFactor, steps: steps)
 }
 
-func parseExpression(from remaining: inout ArraySlice<Token>, lineEnd: SourceSpan, depth: Int = 0, after: String? = nil) throws -> Expression {
+func parseExpression(from remaining: inout ArraySlice<Token>, lineEnd: SourceSpan, depth: Int = 0, after: Character? = nil) throws -> Expression {
     let firstTerm = try parseTerm(from: &remaining, lineEnd: lineEnd, depth: depth, after: after)
     var steps: [AdditiveStep] = []
-    while let token = remaining.first, case .additiveOperator(let operation) = token.kind {
+    while let token = remaining.first, case .arithmeticSymbol(let symbol) = token.kind,
+          let operation = AdditiveOperator(rawValue: symbol) {
         remaining.removeFirst()
         let term = try parseTerm(from: &remaining, lineEnd: lineEnd, depth: depth, after: operation.rawValue)
         steps.append(AdditiveStep(operation: operation, span: token.span, term: term))
@@ -282,7 +269,7 @@ func parse(_ tokens: [Token], finalLineEnd: SourceSpan) throws -> [LocatedInstru
 
         let instruction: Instruction
         switch first.kind {
-        case .printKeyword:
+        case .word("print"):
             remaining.removeFirst()
             instruction = .printBlankLine
         case .number, .leftParen:
@@ -301,7 +288,7 @@ func parse(_ tokens: [Token], finalLineEnd: SourceSpan) throws -> [LocatedInstru
                                    code: .unexpectedToken)
                 }
                 let destination = remaining.popFirst()
-                guard case .printKeyword? = destination?.kind else {
+                guard case .word("print")? = destination?.kind else {
                     throw expected("'print' after '|'", found: destination, at: lineEnd, code: .expectedPrint)
                 }
                 instruction = .printValue(expression)

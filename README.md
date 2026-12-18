@@ -1,14 +1,14 @@
 # Unlang
 
-## Current lesson · 22 — Point to the source of an error
+## Current lesson · 23 — Let the parser decide what goes first
 
-Run `unlang examples/missing-operand.unlang` on [this broken expression](examples/missing-operand.unlang).
+Run `unlang script.unlang`. Its first line prints `14`.
 
-```text
-Error:examples/missing-operand:1:5: Expected a number or '(' after '+', but found '.'.
+```unlang
+2 + 3 * 4 | print
 ```
 
-The tokenizer records the dot at column 5. The parser knows it comes after `+`, where the expression needs another value. Try `2 + .`, `2 + |`, and `2 +` at the prompt to see how the message changes. The [language reference](SPEC.md#when-a-script-fails) explains how to read the location.
+The tokenizer records the symbols `+` and `*` and the word `print`. The parser groups `3 * 4` before adding `2` and recognizes `print` after the pipe. Parentheses in `(2 + 3) * 4` group the addition first, so the second result is `20`.
 
 ## Run Unlang
 
@@ -34,7 +34,7 @@ Each arithmetic expression fits on one source line, and `| print` may start the 
 
 Press Control-C once to erase the source line under the cursor and move to the start of that line. Press it again before typing or moving the cursor to erase the entire entry in place. Type `.quit` as its own entry and press Enter to exit, or press Control-D from an empty prompt.
 
-Run [the example](script.unlang) with `unlang script.unlang` or `unlang - < script.unlang`. Both print `5`, `20`, and `7`. Script mode prints only explicit `print` output and returns a failure status if reading or running the script fails.
+Run [the example](script.unlang) with `unlang script.unlang` or `unlang - < script.unlang`. Both print `14`, `20`, and `7`. Script mode prints only explicit `print` output and returns a failure status if reading or running the script fails. The [diagnostic example](SPEC.md#when-a-script-fails) shows the error for `2 + .`.
 
 From the project root on macOS, build and run the regression checks with `swift tests/RunTests.swift`. Try the resulting prompt with `./.build/unlang`.
 

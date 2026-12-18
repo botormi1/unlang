@@ -255,6 +255,8 @@ func testCases(in work: URL) throws -> [TestCase] {
     let commentAtEOF = work.appendingPathComponent("comment-at-eof.unlang")
     let crlfError = work.appendingPathComponent("CRLF error.unlang")
     let missingAtEOF = work.appendingPathComponent("missing-at-eof.unlang")
+    let operandOnNextLine = work.appendingPathComponent("operand-on-next-line.unlang")
+    let groupAcrossLines = work.appendingPathComponent("group-across-lines.unlang")
     let noBreakSpace = work.appendingPathComponent("no-break-space.unlang")
     let extraNumber = work.appendingPathComponent("extra-number.txt")
     let nestedTooDeep = work.appendingPathComponent("nested-too-deep.unlang")
@@ -266,6 +268,8 @@ func testCases(in work: URL) throws -> [TestCase] {
     try Data("7 | print:: zażółć gęślą jaźń".utf8).write(to: commentAtEOF)
     try Data("9 | print\r\n\t2 + | print\r\n".utf8).write(to: crlfError)
     try Data("2 +".utf8).write(to: missingAtEOF)
+    try Data("2 +\n3 | print\n".utf8).write(to: operandOnNextLine)
+    try Data("(2 + 3\n) * 4 | print\n".utf8).write(to: groupAcrossLines)
     try Data("5 | print\u{00A0}".utf8).write(to: noBreakSpace)
     try Data("print 5".utf8).write(to: extraNumber)
     try Data("2 + |\n.\n".utf8).write(to: laterInvalidCharacter)
@@ -333,10 +337,10 @@ func testCases(in work: URL) throws -> [TestCase] {
             stdout: "14\n20\n12\n-3\n8\n"
         ),
         TestCase(
-            name: "Lesson 17 uses a pipe on either line and without spaces",
+            name: "current example applies precedence and accepts the next-line pipe",
             arguments: ["--trace", "script.unlang"],
-            stdout: "5\n20\n7\n",
-            stderr: .exact("[trace] line 1: 5 (printing)\n[trace] line 2: 20 (printing)\n[trace] line 4: 7 (printing)\n")
+            stdout: "14\n20\n7\n",
+            stderr: .exact("[trace] line 1: 14 (printing)\n[trace] line 2: 20 (printing)\n[trace] line 4: 7 (printing)\n")
         ),
         TestCase(
             name: "missing closing parenthesis prevents all execution",
@@ -427,6 +431,18 @@ func testCases(in work: URL) throws -> [TestCase] {
             arguments: [missingAtEOF.path],
             status: 1,
             stderr: .exact("Error:\(work.path)/missing-at-eof:1:4: Expected a number or '(' after '+', but found end of line.\n")
+        ),
+        TestCase(
+            name: "an operand cannot continue on the next line",
+            arguments: [operandOnNextLine.path],
+            status: 1,
+            stderr: .exact("Error:\(work.path)/operand-on-next-line:1:4: Expected a number or '(' after '+', but found end of line.\n")
+        ),
+        TestCase(
+            name: "a parenthesized expression cannot span lines",
+            arguments: [groupAcrossLines.path],
+            status: 1,
+            stderr: .exact("Error:\(work.path)/group-across-lines:1:7: Expected ')' to close the group, but found end of line.\n")
         ),
         TestCase(
             name: "an invisible character is identified by name and code point",

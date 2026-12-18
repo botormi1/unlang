@@ -10,7 +10,7 @@ install -m 755 .build/unlang "$HOME/.local/bin/unlang"
 work_dir=$(mktemp -d "$PWD/.build/install.XXXXXX")
 trap 'rm -rf "$work_dir"' EXIT
 
-printf '5\n20\n7\n' > "$work_dir/expected"
+printf '14\n20\n7\n' > "$work_dir/expected"
 "$HOME/.local/bin/unlang" script.unlang > "$work_dir/actual"
 diff -u "$work_dir/expected" "$work_dir/actual"
 "$HOME/.local/bin/unlang" - < script.unlang > "$work_dir/actual-stdin"
