@@ -128,6 +128,11 @@ func testCases(in work: URL) throws -> [TestCase] {
             stdout: "6\n0\n",
             stderr: .exact("[trace] line 1: 6 (printing)\n[trace] line 2: 20 (discarded)\n[trace] line 3: 0 (printing)\n")
         ),
+        TestCase(
+            name: "Lesson 12 applies multiplication before addition",
+            arguments: ["tests/fixtures/lesson-12.unlang"],
+            stdout: "14\n10\n26\n11\n"
+        ),
         TestCase(name: "empty file", arguments: [empty.path]),
         TestCase(name: "comment-only file", arguments: ["tests/fixtures/comment-only.unlang"]),
         TestCase(name: "CRLF, tabs, blank lines and zero addition", arguments: [lineEndings.path], stdout: "0\n\n9\n"),
@@ -169,6 +174,18 @@ func testCases(in work: URL) throws -> [TestCase] {
             status: 1,
             stdout: "7\n",
             stderr: .exact("Line 2: Product of 4611686018427387904 and 2 is too large. The maximum is 9223372036854775807.\n")
+        ),
+        TestCase(
+            name: "sum of a number and a product checks overflow",
+            arguments: ["tests/fixtures/mixed-arithmetic-overflow.unlang"],
+            status: 1,
+            stderr: .exact("Line 1: Sum of 9223372036854775806 and 2 is too large. The maximum is 9223372036854775807.\n")
+        ),
+        TestCase(
+            name: "repeated multiplication remains outside the grammar",
+            arguments: ["tests/fixtures/repeated-multiplication.unlang"],
+            status: 1,
+            stderr: .exact("Line 1: Unexpected '*' after the expression. Expected '-> print' or end of line.\n")
         ),
         TestCase(
             name: "unknown word prevents all execution",

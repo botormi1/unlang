@@ -1,0 +1,28 @@
+{
+  "name": "unlang",
+  "displayName": "Unlang",
+  "description": "Syntax highlighting for the Unlang language.",
+  "version": "0.1.0",
+  "publisher": "botormi1",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": ["Programming Languages"],
+  "files": ["syntaxes/unlang.tmLanguage.json"],
+  "contributes": {
+    "languages": [
+      {
+        "id": "unlang",
+        "aliases": ["Unlang", "unlang"],
+        "extensions": [".unlang"]
+      }
+    ],
+    "grammars": [
+      {
+        "language": "unlang",
+        "scopeName": "source.unlang",
+        "path": "./syntaxes/unlang.tmLanguage.json"
+      }
+    ]
+  }
+}

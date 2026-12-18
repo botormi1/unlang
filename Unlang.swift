@@ -90,9 +90,14 @@ func tokenize(_ source: String) throws -> [Token] {
     return tokens
 }
 
-enum Expression {
-    case sum(firstNumber: String, addends: [String])
+enum Term {
+    case number(String)
     case product(String, String)
+}
+
+struct Expression {
+    let firstTerm: Term
+    let addends: [Term]
 }
 
 enum Instruction {
@@ -104,6 +109,15 @@ enum Instruction {
 struct LocatedInstruction {
     let line: Int
     let instruction: Instruction
+}
+
+func parseTerm(_ digits: String, from remaining: inout ArraySlice<Token>, line: Int) throws -> Term {
+    guard case .star? = remaining.first else { return .number(digits) }
+    remaining.removeFirst()
+    guard case .number(let right)? = remaining.popFirst() else {
+        throw SourceError(line: line, message: "Expected a number after '*'.")
+    }
+    return .product(digits, right)
 }
 
 func parse(_ tokens: [Token]) throws -> [LocatedInstruction] {
@@ -125,24 +139,16 @@ func parse(_ tokens: [Token]) throws -> [LocatedInstruction] {
         case .printKeyword:
             instruction = .printBlankLine
         case .number(let digits):
-            let expression: Expression
-            if case .star? = remaining.first {
+            let firstTerm = try parseTerm(digits, from: &remaining, line: line)
+            var addends: [Term] = []
+            while case .plus? = remaining.first {
                 remaining.removeFirst()
                 guard case .number(let right)? = remaining.popFirst() else {
-                    throw SourceError(line: line, message: "Expected a number after '*'.")
+                    throw SourceError(line: line, message: "Expected a number after '+'.")
                 }
-                expression = .product(digits, right)
-            } else {
-                var addends: [String] = []
-                while case .plus? = remaining.first {
-                    remaining.removeFirst()
-                    guard case .number(let right)? = remaining.popFirst() else {
-                        throw SourceError(line: line, message: "Expected a number after '+'.")
-                    }
-                    addends.append(right)
-                }
-                expression = .sum(firstNumber: digits, addends: addends)
+                addends.append(try parseTerm(right, from: &remaining, line: line))
             }
+            let expression = Expression(firstTerm: firstTerm, addends: addends)
 
             // A leading arrow on the next line supplies the print destination.
             if remaining.isEmpty, lastLineRead < lines.count,
@@ -185,27 +191,31 @@ func evaluate(_ expression: Expression, line: Int) throws -> Int64 {
         return value
     }
 
-    switch expression {
-    case .sum(let firstNumber, let addends):
-        var total = try readNumber(firstNumber)
-        for digits in addends {
-            let addend = try readNumber(digits)
-            let (sum, overflow) = total.addingReportingOverflow(addend)
+    func evaluateTerm(_ term: Term) throws -> Int64 {
+        switch term {
+        case .number(let digits):
+            return try readNumber(digits)
+        case .product(let leftDigits, let rightDigits):
+            let left = try readNumber(leftDigits)
+            let right = try readNumber(rightDigits)
+            let (product, overflow) = left.multipliedReportingOverflow(by: right)
             guard !overflow else {
-                throw SourceError(line: line, message: "Sum of \(total) and \(addend) is too large. The maximum is \(Int64.max).")
+                throw SourceError(line: line, message: "Product of \(left) and \(right) is too large. The maximum is \(Int64.max).")
             }
-            total = sum
+            return product
         }
-        return total
-    case .product(let leftDigits, let rightDigits):
-        let left = try readNumber(leftDigits)
-        let right = try readNumber(rightDigits)
-        let (product, overflow) = left.multipliedReportingOverflow(by: right)
-        guard !overflow else {
-            throw SourceError(line: line, message: "Product of \(left) and \(right) is too large. The maximum is \(Int64.max).")
-        }
-        return product
     }
+
+    var total = try evaluateTerm(expression.firstTerm)
+    for term in expression.addends {
+        let addend = try evaluateTerm(term)
+        let (sum, overflow) = total.addingReportingOverflow(addend)
+        guard !overflow else {
+            throw SourceError(line: line, message: "Sum of \(total) and \(addend) is too large. The maximum is \(Int64.max).")
+        }
+        total = sum
+    }
+    return total
 }
 
 func writeError(_ message: String) {

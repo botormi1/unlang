@@ -1,0 +1,26 @@
+{
+  "name": "Unlang",
+  "scopeName": "source.unlang",
+  "patterns": [
+    {
+      "name": "comment.line.double-colon.unlang",
+      "match": "::.*"
+    },
+    {
+      "name": "keyword.control.unlang",
+      "match": "(?<![A-Za-z0-9])print(?![A-Za-z0-9])"
+    },
+    {
+      "name": "constant.numeric.integer.unlang",
+      "match": "(?<![A-Za-z0-9])[0-9]+"
+    },
+    {
+      "name": "keyword.operator.arithmetic.unlang",
+      "match": "[+*]"
+    },
+    {
+      "name": "keyword.operator.unlang",
+      "match": "->"
+    }
+  ]
+}
