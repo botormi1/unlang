@@ -9,6 +9,7 @@ enum ExpectedError {
 struct TestCase {
     let name: String
     let arguments: [String]
+    var input: String? = nil
     var status: Int32 = 0
     var stdout = ""
     var stderr: ExpectedError = .exact("")
@@ -20,7 +21,7 @@ struct CommandResult {
     let stderr: Data
 }
 
-func run(_ executable: URL, arguments: [String], in project: URL, capturingIn work: URL) throws -> CommandResult {
+func run(_ executable: URL, arguments: [String], input: String? = nil, in project: URL, capturingIn work: URL) throws -> CommandResult {
     // Files let the child write to both streams without filling a pipe while we wait.
     let outputURL = work.appendingPathComponent("stdout")
     let errorURL = work.appendingPathComponent("stderr")
@@ -31,11 +32,14 @@ func run(_ executable: URL, arguments: [String], in project: URL, capturingIn wo
     defer { output.closeFile() }
     let errors = try FileHandle(forWritingTo: errorURL)
     defer { errors.closeFile() }
+    let standardInput = try input.map { try FileHandle(forReadingFrom: project.appendingPathComponent($0)) }
+    defer { standardInput?.closeFile() }
 
     let process = Process()
     process.executableURL = executable
     process.arguments = arguments
     process.currentDirectoryURL = project
+    process.standardInput = standardInput ?? FileHandle.nullDevice
     process.standardOutput = output
     process.standardError = errors
     try process.run()
@@ -86,6 +90,145 @@ func check(_ test: TestCase, result: CommandResult) -> Bool {
     return statusMatches && stdoutMatches && stderrMatches
 }
 
+struct TerminalTestError: LocalizedError {
+    let errorDescription: String?
+    init(_ message: String) { errorDescription = message }
+}
+
+func checkInteractiveREPL(_ executable: URL) throws {
+    var masterFD: Int32 = -1
+    var slaveFD: Int32 = -1
+    guard openpty(&masterFD, &slaveFD, nil, nil, nil) == 0 else {
+        throw TerminalTestError("Could not open a terminal for the REPL test.")
+    }
+    let master = FileHandle(fileDescriptor: masterFD, closeOnDealloc: true)
+    let slave = FileHandle(fileDescriptor: slaveFD, closeOnDealloc: true)
+    var originalMode = termios()
+    guard tcgetattr(slaveFD, &originalMode) == 0 else {
+        throw TerminalTestError("Could not read the test terminal settings.")
+    }
+    let process = Process()
+    process.executableURL = executable
+    process.standardInput = slave
+    process.standardOutput = slave
+    process.standardError = slave
+    try process.run()
+    defer {
+        if process.isRunning { process.terminate() }
+        process.waitUntilExit()
+    }
+
+    var output = Data()
+    @discardableResult
+    func expect(_ text: String) throws -> Data {
+        let expected = Data(text.utf8)
+        let deadline = Date().addingTimeInterval(3)
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while Date() < deadline {
+            if let match = output.range(of: expected) {
+                let preceding = Data(output[..<match.lowerBound])
+                output.removeSubrange(..<match.upperBound)
+                return preceding
+            }
+            var terminal = pollfd(fd: masterFD, events: Int16(POLLIN), revents: 0)
+            if poll(&terminal, 1, 50) > 0 {
+                let count = read(masterFD, &buffer, buffer.count)
+                if count > 0 { output.append(contentsOf: buffer.prefix(count)) }
+            }
+        }
+        let observed = String(decoding: output, as: UTF8.self)
+        throw TerminalTestError("Expected terminal output \(String(reflecting: text)), got \(String(reflecting: observed)).")
+    }
+    func type(_ keys: String) throws {
+        try master.write(contentsOf: Data(keys.utf8))
+    }
+    func result(_ value: Int) throws {
+        try expect("\n\(value)\r\n")
+    }
+    func redrawInPlace(_ frame: String) throws {
+        let preceding = try expect(frame)
+        guard preceding.isEmpty else {
+            throw TerminalTestError("Unexpected terminal output before the cancellation redraw.")
+        }
+    }
+
+    try expect("Unlang. Type .quit to exit.\r\n")
+    try expect("> \r\u{1B}[2C")
+    try type("2 + 3\r")
+    try result(5)
+    try type("3 + 4 | print\r")
+    try result(7)
+    let afterExplicitPrint = try expect("> \r\u{1B}[2C")
+    guard afterExplicitPrint.range(of: Data("7\r\n".utf8)) == nil else {
+        throw TerminalTestError("Explicit print displayed a second result.")
+    }
+
+    try type("(2 + 3) * 4\u{1B}[13;2u| print\r")
+    try result(20)
+    try type("9-2\n| print\r")
+    try result(7)
+    try type("4+6\u{1B}[D\u{7F}\r")
+    try result(46)
+    try type("\u{1B}[A\r")
+    try result(46)
+    try type("\u{1B}[200~11 | print\r\n12 | print\u{1B}[201~")
+    try expect(". 12 | print")
+    try type("\r")
+    try expect("\n11\r\n12\r\n")
+
+    let emptyPrompt = "> \r\u{1B}[2C"
+    try expect(emptyPrompt)
+    try type("98\n| prnit")
+    try expect(". | prnit\r\u{1B}[9C")
+    try type("\u{03}")
+    let clearedContinuation = "\r\u{1B}[1A\u{1B}[J> 98\r\r\n. \r\u{1B}[2C"
+    try redrawInPlace(clearedContinuation)
+    try type("x")
+    try expect(". x\r\u{1B}[3C")
+    try type("\u{03}")
+    try redrawInPlace(clearedContinuation)
+    try type("| print\r")
+    try result(98)
+    try expect(emptyPrompt)
+
+    try type("98\n| prnit")
+    try expect(". | prnit\r\u{1B}[9C")
+    try type("\u{03}")
+    try redrawInPlace(clearedContinuation)
+    try type("\u{03}")
+    try redrawInPlace("\r\u{1B}[1A\u{1B}[J" + emptyPrompt)
+
+    try type("11\n80\n12\u{1B}[D\u{1B}[D\u{1B}[D")
+    try expect(". 12\u{1B}[1A\r\u{1B}[4C")
+    try type("\u{03}")
+    try redrawInPlace("\r\u{1B}[1A\u{1B}[J> 11\r\r\n. \r\r\n. 12\u{1B}[1A\r\u{1B}[2C")
+    try type("\u{1B}[D")
+    try expect(". 12\u{1B}[2A\r\u{1B}[4C")
+    try type("\u{03}")
+    try redrawInPlace("\r\u{1B}[J> \r\r\n. \r\r\n. 12\u{1B}[2A\r\u{1B}[2C")
+    try type("\u{03}")
+    try redrawInPlace("\r\u{1B}[J" + emptyPrompt)
+
+    try type("  \r1 / 0\r")
+    try expect("Line 1: Cannot divide by zero.")
+    try type("8\r")
+    try result(8)
+    try type(".quit\r")
+    try expect("\u{1B}[?2004l")
+    process.waitUntilExit()
+    guard process.terminationStatus == 0 else {
+        throw TerminalTestError("REPL did not exit cleanly.")
+    }
+    var restoredMode = termios()
+    let localFlags = tcflag_t(ICANON | ECHO | ISIG | IEXTEN)
+    guard tcgetattr(slaveFD, &restoredMode) == 0,
+          restoredMode.c_lflag & localFlags == originalMode.c_lflag & localFlags,
+          restoredMode.c_iflag == originalMode.c_iflag,
+          restoredMode.c_oflag == originalMode.c_oflag else {
+        throw TerminalTestError("REPL did not restore terminal settings on .quit.")
+    }
+}
+
 func testCases(in work: URL) throws -> [TestCase] {
     // Write these fixtures here to control line endings and the last byte.
     let empty = work.appendingPathComponent("empty.unlang")
@@ -95,7 +238,7 @@ func testCases(in work: URL) throws -> [TestCase] {
     try Data(":: a comment\r\n\t0\t+\t0\t|\tprint\r\n\r\nprint\r\n9 | print".utf8).write(to: lineEndings)
     try Data("7 | print:: zażółć gęślą jaźń".utf8).write(to: commentAtEOF)
 
-    let usage = ExpectedError.exact("Usage: unlang [--trace] <source-file>\n       unlang --version\n")
+    let usage = ExpectedError.exact("Usage: unlang (interactive terminal)\n       unlang [--trace] <source-file>\n       unlang [--trace] -\n       unlang --version\n")
 
     return [
         TestCase(name: "Lesson 1", arguments: ["tests/fixtures/lesson-01.unlang"], stdout: "5\n5\n"),
@@ -359,6 +502,34 @@ func testCases(in work: URL) throws -> [TestCase] {
             status: 1,
             stderr: .exact("Line 1: Sum of 9223372036854775807 and 1 is too large. The maximum is 9223372036854775807.\n")
         ),
+        TestCase(
+            name: "stdin runs as a script with the standard file grammar",
+            arguments: ["-"],
+            input: "tests/fixtures/stdin-batches.unlang",
+            stdout: "5\n7\n20\n"
+        ),
+        TestCase(
+            name: "stdin reports a syntax error and exits unsuccessfully",
+            arguments: ["-"],
+            input: "tests/fixtures/stdin-syntax-error.unlang",
+            status: 1,
+            stderr: .exact("Line 2: Expected a number or '(' after '+'.\n")
+        ),
+        TestCase(
+            name: "stdin does not require a final newline or echo bare expressions",
+            arguments: ["-"],
+            input: "tests/fixtures/stdin-last-line.unlang",
+            stdout: "9\n"
+        ),
+        TestCase(
+            name: "trace mode works with stdin",
+            arguments: ["--trace", "-"],
+            input: "tests/fixtures/stdin-last-line.unlang",
+            stdout: "9\n",
+            stderr: .exact("[trace] line 1: 7 (discarded)\n[trace] line 2: 9 (printing)\n")
+        ),
+        TestCase(name: "the former REPL flag is rejected", arguments: ["--repl"], status: 1, stderr: usage),
+        TestCase(name: "the former ASCII flag is rejected", arguments: ["--ascii"], status: 1, stderr: usage),
         TestCase(name: "no source argument", arguments: [], status: 1, stderr: usage),
         TestCase(
             name: "too many source arguments",
@@ -444,7 +615,7 @@ func runTests() throws -> Int32 {
     let executable = work.appendingPathComponent("unlang")
     let compilation = try run(
         URL(fileURLWithPath: "/usr/bin/env"),
-        arguments: ["swiftc", "Unlang.swift", "-o", executable.path],
+        arguments: ["swiftc", "Unlang.swift", "REPL.swift", "-o", executable.path],
         in: project,
         capturingIn: work
     )
@@ -455,14 +626,21 @@ func runTests() throws -> Int32 {
     let tests = try testCases(in: work)
     var failureCount = 0
     for test in tests {
-        let result = try run(executable, arguments: test.arguments, in: project, capturingIn: work)
+        let result = try run(executable, arguments: test.arguments, input: test.input, in: project, capturingIn: work)
         if !check(test, result: result) {
             failureCount += 1
         }
     }
+    do {
+        try checkInteractiveREPL(executable)
+    } catch {
+        report("Interactive REPL: \(error.localizedDescription)\n")
+        failureCount += 1
+    }
+    let testCount = tests.count + 1
 
     guard failureCount == 0 else {
-        report("\(failureCount) of \(tests.count) tests failed.\n")
+        report("\(failureCount) of \(testCount) tests failed.\n")
         return 1
     }
 
@@ -471,7 +649,7 @@ func runTests() throws -> Int32 {
     guard rename(executable.path, output.path) == 0 else {
         throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
     }
-    print("All \(tests.count) tests passed.")
+    print("All \(testCount) tests passed.")
     return 0
 }
 

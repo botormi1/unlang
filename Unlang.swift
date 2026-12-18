@@ -310,7 +310,7 @@ func writeError(_ message: String) {
     FileHandle.standardError.write(Data("\(message)\n".utf8))
 }
 
-func execute(_ instructions: [LocatedInstruction], trace: Bool) throws {
+func execute(_ instructions: [LocatedInstruction], trace: Bool, echoExpressions: Bool) throws {
     for entry in instructions {
         switch entry.instruction {
         case .printValue(let expression):
@@ -329,29 +329,56 @@ func execute(_ instructions: [LocatedInstruction], trace: Bool) throws {
             if trace {
                 writeError("[trace] line \(entry.line): \(value) (discarded)")
             }
+            if echoExpressions { print(value) }
         }
     }
 }
 
-let arguments = CommandLine.arguments.dropFirst()
-if arguments.count == 1, arguments.first == "--version" {
-    print("unlang \(version)")
-    exit(EXIT_SUCCESS)
-}
-
-let trace = arguments.first == "--trace"
-let sourceArguments = trace ? arguments.dropFirst() : arguments
-guard sourceArguments.count == 1, let path = sourceArguments.first, !path.hasPrefix("-") else {
-    writeError("Usage: unlang [--trace] <source-file>\n       unlang --version")
-    exit(EXIT_FAILURE)
-}
-
-do {
-    let source = try String(contentsOfFile: path, encoding: .utf8)
+func runSource(_ source: String, trace: Bool, echoExpressions: Bool = false) throws {
     let tokens = try tokenize(source)
     let instructions = try parse(tokens)
-    try execute(instructions, trace: trace)
-} catch {
-    writeError(error.localizedDescription)
-    exit(EXIT_FAILURE)
+    try execute(instructions, trace: trace, echoExpressions: echoExpressions)
+}
+
+@main
+struct Unlang {
+    static func main() {
+        let arguments = CommandLine.arguments.dropFirst()
+        if arguments.elementsEqual(["--version"]) {
+            print("unlang \(version)")
+            return
+        }
+
+        do {
+            if arguments.isEmpty, isatty(STDIN_FILENO) == 1, isatty(STDOUT_FILENO) == 1 {
+                try runREPL { source in
+                    try runSource(source, trace: false, echoExpressions: true)
+                }
+                return
+            }
+
+            let trace = arguments.first == "--trace"
+            let sourceArguments = trace ? arguments.dropFirst() : arguments
+            guard sourceArguments.count == 1, let path = sourceArguments.first,
+                  path == "-" || !path.hasPrefix("-") else {
+                writeError("Usage: unlang (interactive terminal)\n       unlang [--trace] <source-file>\n       unlang [--trace] -\n       unlang --version")
+                exit(EXIT_FAILURE)
+            }
+
+            if path == "-" {
+                let bytes = try FileHandle.standardInput.readToEnd() ?? Data()
+                guard let source = String(data: bytes, encoding: .utf8) else {
+                    writeError("Standard input is not valid UTF-8.")
+                    exit(EXIT_FAILURE)
+                }
+                try runSource(source, trace: trace)
+            } else {
+                let source = try String(contentsOfFile: path, encoding: .utf8)
+                try runSource(source, trace: trace)
+            }
+        } catch {
+            writeError(error.localizedDescription)
+            exit(EXIT_FAILURE)
+        }
+    }
 }

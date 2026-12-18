@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Open the interactive prompt with `unlang`. Enter submits and displays bare expressions. Use Shift+Enter where supported or Control-J for a continuation.
+- In the prompt, Control-C erases the current line in place. Press it twice in succession to erase the whole entry. Submit `.quit` to exit.
+- Use `unlang -` to run a script from standard input.
 - Use `| print` to print an expression. Replace `->` with `|` when running an older script with the current interpreter.
 - Run the current example with `unlang script.unlang`. Earlier lesson snapshots are in `archive/`.
 

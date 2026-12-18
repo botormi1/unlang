@@ -1,16 +1,25 @@
-# Lesson 17 — Pipe and archive
+# Lesson 18 — Multiline REPL
 
-Unlang now uses `|` to send a value to `print`. The lesson also moves earlier snapshots into `archive/` and renames the active example to `script.unlang`.
-
-From this folder, build and test the archived interpreter, then run [the example](script.unlang).
+Build and test the archived interpreter from this folder, then open the prompt.
 
 ```sh
 swift tests/RunTests.swift
-./.build/unlang --trace script.unlang
+./.build/unlang
 ```
 
-The 67 checks use this snapshot's own [fixtures](tests/fixtures/). The example prints `5`, `20`, and `7`. The trace points to line 2 for the second result, where its expression starts.
+Type `2 + 3` and press Enter once to see `5`. To put `| print` on the next line, press Shift+Enter where your terminal supports it or use Control-J. The prompt changes to `.` and Enter submits the full entry. An explicit `| print` displays its result once. Arithmetic expressions fit on one source line.
 
-In [Unlang.swift](Unlang.swift), `tokenize` turns one character into a `.pipe` token. The minus case now handles only subtraction. The parser looks for the pipe after an expression or at the very start of the next line. It then expects `print`. The expression and its destination still form one instruction. Update an older script by replacing its print arrows with pipes.
+Left and Right move through the entry. Up and Down recall commands from this session. A terminal with bracketed paste lets you paste and review multiple lines before submitting.
 
-The snapshot includes its [VS Code extension](vscode-extension/) and [installer](scripts/build-and-install.sh). The commands above build locally. Running the installer from this folder also installs the archived command in `~/.local/bin` and refreshes the local highlighting.
+Control-C erases the source line under the cursor and moves to the start of that line. Press Control-C a second time before typing or moving the cursor to erase the whole entry in place. The startup message shows how to exit. Submit `.quit` as its own entry, or press Control-D from an empty prompt.
+
+[REPL.swift](REPL.swift) handles the terminal and editor. [Unlang.swift](Unlang.swift) reads scripts and contains the interpreter both modes call. The REPL asks the interpreter to display bare expressions. File and standard input modes print only when the script explicitly requests output.
+
+Run [script.unlang](script.unlang) from a file or from standard input:
+
+```sh
+./.build/unlang script.unlang
+./.build/unlang - < script.unlang
+```
+
+Both print `5`, `20`, and `7`. The 74 checks use this snapshot's own [fixtures](tests/fixtures/) and a test terminal. The snapshot also includes its [VS Code extension](vscode-extension/) and [installer](scripts/build-and-install.sh).
