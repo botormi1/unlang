@@ -5,6 +5,7 @@ let version = "0.1.0"
 enum Token: CustomStringConvertible {
     case number(String)
     case plus
+    case star
     case arrow
     case printKeyword
     case newline
@@ -13,6 +14,7 @@ enum Token: CustomStringConvertible {
         switch self {
         case .number(let digits): "number(\(digits))"
         case .plus: "plus"
+        case .star: "'*'"
         case .arrow: "arrow"
         case .printKeyword: "print"
         case .newline: "newline"
@@ -48,6 +50,8 @@ func tokenize(_ source: String) throws -> [Token] {
             line += 1
         case "+":
             tokens.append(.plus)
+        case "*":
+            tokens.append(.star)
         case "-":
             guard index < characters.count, characters[index] == ">" else {
                 throw SourceError(line: line, message: "Expected '>' immediately after '-'.")
@@ -86,9 +90,9 @@ func tokenize(_ source: String) throws -> [Token] {
     return tokens
 }
 
-struct Expression {
-    let firstNumber: String
-    let addends: [String]
+enum Expression {
+    case sum(firstNumber: String, addends: [String])
+    case product(String, String)
 }
 
 enum Instruction {
@@ -121,15 +125,24 @@ func parse(_ tokens: [Token]) throws -> [LocatedInstruction] {
         case .printKeyword:
             instruction = .printBlankLine
         case .number(let digits):
-            var addends: [String] = []
-            while case .plus? = remaining.first {
+            let expression: Expression
+            if case .star? = remaining.first {
                 remaining.removeFirst()
                 guard case .number(let right)? = remaining.popFirst() else {
-                    throw SourceError(line: line, message: "Expected a number after '+'.")
+                    throw SourceError(line: line, message: "Expected a number after '*'.")
                 }
-                addends.append(right)
+                expression = .product(digits, right)
+            } else {
+                var addends: [String] = []
+                while case .plus? = remaining.first {
+                    remaining.removeFirst()
+                    guard case .number(let right)? = remaining.popFirst() else {
+                        throw SourceError(line: line, message: "Expected a number after '+'.")
+                    }
+                    addends.append(right)
+                }
+                expression = .sum(firstNumber: digits, addends: addends)
             }
-            let expression = Expression(firstNumber: digits, addends: addends)
 
             // A leading arrow on the next line supplies the print destination.
             if remaining.isEmpty, lastLineRead < lines.count,
@@ -172,16 +185,27 @@ func evaluate(_ expression: Expression, line: Int) throws -> Int64 {
         return value
     }
 
-    var total = try readNumber(expression.firstNumber)
-    for digits in expression.addends {
-        let addend = try readNumber(digits)
-        let (sum, overflow) = total.addingReportingOverflow(addend)
-        guard !overflow else {
-            throw SourceError(line: line, message: "Sum of \(total) and \(addend) is too large. The maximum is \(Int64.max).")
+    switch expression {
+    case .sum(let firstNumber, let addends):
+        var total = try readNumber(firstNumber)
+        for digits in addends {
+            let addend = try readNumber(digits)
+            let (sum, overflow) = total.addingReportingOverflow(addend)
+            guard !overflow else {
+                throw SourceError(line: line, message: "Sum of \(total) and \(addend) is too large. The maximum is \(Int64.max).")
+            }
+            total = sum
         }
-        total = sum
+        return total
+    case .product(let leftDigits, let rightDigits):
+        let left = try readNumber(leftDigits)
+        let right = try readNumber(rightDigits)
+        let (product, overflow) = left.multipliedReportingOverflow(by: right)
+        guard !overflow else {
+            throw SourceError(line: line, message: "Product of \(left) and \(right) is too large. The maximum is \(Int64.max).")
+        }
+        return product
     }
-    return total
 }
 
 func writeError(_ message: String) {

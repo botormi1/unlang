@@ -122,6 +122,12 @@ func testCases(in work: URL) throws -> [TestCase] {
 
                 """)
         ),
+        TestCase(
+            name: "Lesson 11 prints and discards products",
+            arguments: ["--trace", "tests/fixtures/lesson-11.unlang"],
+            stdout: "6\n0\n",
+            stderr: .exact("[trace] line 1: 6 (printing)\n[trace] line 2: 20 (discarded)\n[trace] line 3: 0 (printing)\n")
+        ),
         TestCase(name: "empty file", arguments: [empty.path]),
         TestCase(name: "comment-only file", arguments: ["tests/fixtures/comment-only.unlang"]),
         TestCase(name: "CRLF, tabs, blank lines and zero addition", arguments: [lineEndings.path], stdout: "0\n\n9\n"),
@@ -150,6 +156,19 @@ func testCases(in work: URL) throws -> [TestCase] {
             arguments: ["tests/fixtures/missing-operand.unlang"],
             status: 1,
             stderr: .exact("Line 4: Expected a number after '+'.\n")
+        ),
+        TestCase(
+            name: "missing multiplication operand prevents all execution",
+            arguments: ["tests/fixtures/multiplication-missing-operand.unlang"],
+            status: 1,
+            stderr: .exact("Line 2: Expected a number after '*'.\n")
+        ),
+        TestCase(
+            name: "discarded product overflows and stops execution",
+            arguments: ["tests/fixtures/multiplication-overflow.unlang"],
+            status: 1,
+            stdout: "7\n",
+            stderr: .exact("Line 2: Product of 4611686018427387904 and 2 is too large. The maximum is 9223372036854775807.\n")
         ),
         TestCase(
             name: "unknown word prevents all execution",
