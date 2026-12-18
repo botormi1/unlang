@@ -140,8 +140,26 @@ func testCases(in work: URL) throws -> [TestCase] {
         ),
         TestCase(
             name: "Lesson 14 subtracts, preserves precedence, and evaluates left to right",
-            arguments: ["lesson.unlang"],
+            arguments: ["tests/fixtures/lesson-14.unlang"],
             stdout: "7\n-2\n10\n5\n"
+        ),
+        TestCase(
+            name: "Lesson 15 divides integers at the same precedence as multiplication",
+            arguments: ["lesson.unlang"],
+            stdout: "3\n6\n7\n0\n6\n"
+        ),
+        TestCase(
+            name: "missing divisor prevents all execution",
+            arguments: ["tests/fixtures/division-missing-operand.unlang"],
+            status: 1,
+            stderr: .exact("Line 2: Expected a number after '/'.\n")
+        ),
+        TestCase(
+            name: "division by zero in a discarded expression stops execution",
+            arguments: ["tests/fixtures/division-by-zero.unlang"],
+            status: 1,
+            stdout: "7\n",
+            stderr: .exact("Line 2: Cannot divide by zero.\n")
         ),
         TestCase(
             name: "missing subtraction operand prevents all execution",

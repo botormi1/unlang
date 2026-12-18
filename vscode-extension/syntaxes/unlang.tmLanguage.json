@@ -20,7 +20,7 @@
     },
     {
       "name": "keyword.operator.arithmetic.unlang",
-      "match": "[+*-]"
+      "match": "[+*/-]"
     }
   ]
 }

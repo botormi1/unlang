@@ -7,10 +7,15 @@ enum AdditiveOperator: String {
     case subtract = "-"
 }
 
+enum MultiplicativeOperator: String {
+    case multiply = "*"
+    case divide = "/"
+}
+
 enum Token: CustomStringConvertible {
     case number(String)
     case additiveOperator(AdditiveOperator)
-    case star
+    case multiplicativeOperator(MultiplicativeOperator)
     case arrow
     case printKeyword
     case newline
@@ -20,7 +25,7 @@ enum Token: CustomStringConvertible {
         case .number(let digits): "number(\(digits))"
         case .additiveOperator(.add): "plus"
         case .additiveOperator(.subtract): "'-'"
-        case .star: "'*'"
+        case .multiplicativeOperator(let operation): "'\(operation.rawValue)'"
         case .arrow: "arrow"
         case .printKeyword: "print"
         case .newline: "newline"
@@ -57,7 +62,9 @@ func tokenize(_ source: String) throws -> [Token] {
         case "+":
             tokens.append(.additiveOperator(.add))
         case "*":
-            tokens.append(.star)
+            tokens.append(.multiplicativeOperator(.multiply))
+        case "/":
+            tokens.append(.multiplicativeOperator(.divide))
         case "-":
             if index < characters.count, characters[index] == ">" {
                 index += 1
@@ -99,7 +106,12 @@ func tokenize(_ source: String) throws -> [Token] {
 
 struct Term {
     let firstFactor: String
-    let multipliers: [String]
+    let steps: [MultiplicativeStep]
+}
+
+struct MultiplicativeStep {
+    let operation: MultiplicativeOperator
+    let factor: String
 }
 
 struct AdditiveStep {
@@ -124,15 +136,15 @@ struct LocatedInstruction {
 }
 
 func parseTerm(_ digits: String, from remaining: inout ArraySlice<Token>, line: Int) throws -> Term {
-    var multipliers: [String] = []
-    while case .star? = remaining.first {
+    var steps: [MultiplicativeStep] = []
+    while case .multiplicativeOperator(let operation)? = remaining.first {
         remaining.removeFirst()
         guard case .number(let right)? = remaining.popFirst() else {
-            throw SourceError(line: line, message: "Expected a number after '*'.")
+            throw SourceError(line: line, message: "Expected a number after '\(operation.rawValue)'.")
         }
-        multipliers.append(right)
+        steps.append(MultiplicativeStep(operation: operation, factor: right))
     }
-    return Term(firstFactor: digits, multipliers: multipliers)
+    return Term(firstFactor: digits, steps: steps)
 }
 
 func parse(_ tokens: [Token]) throws -> [LocatedInstruction] {
@@ -208,16 +220,24 @@ func evaluate(_ expression: Expression, line: Int) throws -> Int64 {
     }
 
     func evaluateTerm(_ term: Term) throws -> Int64 {
-        var product = try readNumber(term.firstFactor)
-        for digits in term.multipliers {
-            let multiplier = try readNumber(digits)
-            let (nextProduct, overflow) = product.multipliedReportingOverflow(by: multiplier)
-            guard !overflow else {
-                throw SourceError(line: line, message: "Product of \(product) and \(multiplier) is too large. The maximum is \(Int64.max).")
+        var value = try readNumber(term.firstFactor)
+        for step in term.steps {
+            let right = try readNumber(step.factor)
+            switch step.operation {
+            case .multiply:
+                let (product, overflow) = value.multipliedReportingOverflow(by: right)
+                guard !overflow else {
+                    throw SourceError(line: line, message: "Product of \(value) and \(right) is too large. The maximum is \(Int64.max).")
+                }
+                value = product
+            case .divide:
+                guard right != 0 else {
+                    throw SourceError(line: line, message: "Cannot divide by zero.")
+                }
+                value /= right
             }
-            product = nextProduct
         }
-        return product
+        return value
     }
 
     var total = try evaluateTerm(expression.firstTerm)
