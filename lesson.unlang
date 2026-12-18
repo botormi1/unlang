@@ -1,5 +1,2 @@
-:: my comment
-1 + 2
-3 -> print
-print
-10 + 20 -> print :: my comment
+:: Run this example with the versioned executable.
+3 + 5 -> print

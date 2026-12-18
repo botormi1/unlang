@@ -95,7 +95,7 @@ func testCases(in work: URL) throws -> [TestCase] {
     try Data(":: a comment\r\n\t0\t+\t0\t->\tprint\r\n\r\nprint\r\n9 -> print".utf8).write(to: lineEndings)
     try Data("7 -> print:: zażółć gęślą jaźń".utf8).write(to: commentAtEOF)
 
-    let usage = ExpectedError.exact("Usage: unlang [--trace] <source-file>\n")
+    let usage = ExpectedError.exact("Usage: unlang [--trace] <source-file>\n       unlang --version\n")
 
     return [
         TestCase(name: "Lesson 1", arguments: ["tests/fixtures/lesson-01.unlang"], stdout: "5\n5\n"),
@@ -225,6 +225,14 @@ func testCases(in work: URL) throws -> [TestCase] {
         TestCase(name: "trace without a source argument", arguments: ["--trace"], status: 1, stderr: usage),
         TestCase(name: "unknown flag", arguments: ["--verbose"], status: 1, stderr: usage),
         TestCase(name: "unknown flag after trace", arguments: ["--trace", "--verbose"], status: 1, stderr: usage),
+        TestCase(name: "version", arguments: ["--version"], stdout: "unlang 0.1.0\n"),
+        TestCase(
+            name: "version with a source argument",
+            arguments: ["--version", "tests/fixtures/lesson-05.unlang"],
+            status: 1,
+            stderr: usage
+        ),
+        TestCase(name: "version combined with trace", arguments: ["--trace", "--version"], status: 1, stderr: usage),
     ]
 }
 

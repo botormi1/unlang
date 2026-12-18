@@ -1,5 +1,7 @@
 import Foundation
 
+let version = "0.1.0"
+
 enum Token: CustomStringConvertible {
     case number(String)
     case plus
@@ -202,10 +204,15 @@ func execute(_ instructions: [LocatedInstruction], trace: Bool) throws {
 }
 
 let arguments = CommandLine.arguments.dropFirst()
+if arguments.count == 1, arguments.first == "--version" {
+    print("unlang \(version)")
+    exit(EXIT_SUCCESS)
+}
+
 let trace = arguments.first == "--trace"
 let sourceArguments = trace ? arguments.dropFirst() : arguments
 guard sourceArguments.count == 1, let path = sourceArguments.first, !path.hasPrefix("-") else {
-    writeError("Usage: unlang [--trace] <source-file>")
+    writeError("Usage: unlang [--trace] <source-file>\n       unlang --version")
     exit(EXIT_FAILURE)
 }
 
