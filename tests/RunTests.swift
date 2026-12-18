@@ -135,8 +135,26 @@ func testCases(in work: URL) throws -> [TestCase] {
         ),
         TestCase(
             name: "Lesson 13 multiplies chains before adding",
-            arguments: ["lesson.unlang"],
+            arguments: ["tests/fixtures/lesson-13.unlang"],
             stdout: "24\n62\n84\n"
+        ),
+        TestCase(
+            name: "Lesson 14 subtracts, preserves precedence, and evaluates left to right",
+            arguments: ["lesson.unlang"],
+            stdout: "7\n-2\n10\n5\n"
+        ),
+        TestCase(
+            name: "missing subtraction operand prevents all execution",
+            arguments: ["tests/fixtures/subtraction-missing-operand.unlang"],
+            status: 1,
+            stderr: .exact("Line 2: Expected a number after '-'.\n")
+        ),
+        TestCase(
+            name: "subtraction accepts the minimum and stops on the first out-of-range difference",
+            arguments: ["tests/fixtures/subtraction-overflow.unlang"],
+            status: 1,
+            stdout: "-9223372036854775808\n",
+            stderr: .exact("Line 2: Difference of -9223372036854775808 and 1 is too small. The minimum is -9223372036854775808.\n")
         ),
         TestCase(name: "empty file", arguments: [empty.path]),
         TestCase(name: "comment-only file", arguments: ["tests/fixtures/comment-only.unlang"]),
@@ -209,7 +227,7 @@ func testCases(in work: URL) throws -> [TestCase] {
             name: "broken arrow",
             arguments: ["tests/fixtures/broken-arrow.unlang"],
             status: 1,
-            stderr: .exact("Line 1: Expected '>' immediately after '-'.\n")
+            stderr: .exact("Line 1: Unexpected character '>'.\n")
         ),
         TestCase(
             name: "missing print after arrow",

@@ -15,13 +15,12 @@
       "match": "(?<![A-Za-z0-9])[0-9]+"
     },
     {
-      "comment": "Match each operator separately, including every '*' in a chained product.",
-      "name": "keyword.operator.arithmetic.unlang",
-      "match": "[+*]"
-    },
-    {
       "name": "keyword.operator.unlang",
       "match": "->"
+    },
+    {
+      "name": "keyword.operator.arithmetic.unlang",
+      "match": "[+*-]"
     }
   ]
 }

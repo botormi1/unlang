@@ -2,9 +2,14 @@ import Foundation
 
 let version = "0.1.0"
 
+enum AdditiveOperator: String {
+    case add = "+"
+    case subtract = "-"
+}
+
 enum Token: CustomStringConvertible {
     case number(String)
-    case plus
+    case additiveOperator(AdditiveOperator)
     case star
     case arrow
     case printKeyword
@@ -13,7 +18,8 @@ enum Token: CustomStringConvertible {
     var description: String {
         switch self {
         case .number(let digits): "number(\(digits))"
-        case .plus: "plus"
+        case .additiveOperator(.add): "plus"
+        case .additiveOperator(.subtract): "'-'"
         case .star: "'*'"
         case .arrow: "arrow"
         case .printKeyword: "print"
@@ -49,15 +55,16 @@ func tokenize(_ source: String) throws -> [Token] {
             tokens.append(.newline)
             line += 1
         case "+":
-            tokens.append(.plus)
+            tokens.append(.additiveOperator(.add))
         case "*":
             tokens.append(.star)
         case "-":
-            guard index < characters.count, characters[index] == ">" else {
-                throw SourceError(line: line, message: "Expected '>' immediately after '-'.")
+            if index < characters.count, characters[index] == ">" {
+                index += 1
+                tokens.append(.arrow)
+            } else {
+                tokens.append(.additiveOperator(.subtract))
             }
-            index += 1
-            tokens.append(.arrow)
         case ":":
             guard index < characters.count, characters[index] == ":" else {
                 throw SourceError(line: line, message: "Expected ':' immediately after ':' to start a comment.")
@@ -95,9 +102,14 @@ struct Term {
     let multipliers: [String]
 }
 
+struct AdditiveStep {
+    let operation: AdditiveOperator
+    let term: Term
+}
+
 struct Expression {
     let firstTerm: Term
-    let addends: [Term]
+    let steps: [AdditiveStep]
 }
 
 enum Instruction {
@@ -143,15 +155,16 @@ func parse(_ tokens: [Token]) throws -> [LocatedInstruction] {
             instruction = .printBlankLine
         case .number(let digits):
             let firstTerm = try parseTerm(digits, from: &remaining, line: line)
-            var addends: [Term] = []
-            while case .plus? = remaining.first {
+            var steps: [AdditiveStep] = []
+            while case .additiveOperator(let operation)? = remaining.first {
                 remaining.removeFirst()
                 guard case .number(let right)? = remaining.popFirst() else {
-                    throw SourceError(line: line, message: "Expected a number after '+'.")
+                    throw SourceError(line: line, message: "Expected a number after '\(operation.rawValue)'.")
                 }
-                addends.append(try parseTerm(right, from: &remaining, line: line))
+                let term = try parseTerm(right, from: &remaining, line: line)
+                steps.append(AdditiveStep(operation: operation, term: term))
             }
-            let expression = Expression(firstTerm: firstTerm, addends: addends)
+            let expression = Expression(firstTerm: firstTerm, steps: steps)
 
             // A leading arrow on the next line supplies the print destination.
             if remaining.isEmpty, lastLineRead < lines.count,
@@ -208,13 +221,22 @@ func evaluate(_ expression: Expression, line: Int) throws -> Int64 {
     }
 
     var total = try evaluateTerm(expression.firstTerm)
-    for term in expression.addends {
-        let addend = try evaluateTerm(term)
-        let (sum, overflow) = total.addingReportingOverflow(addend)
-        guard !overflow else {
-            throw SourceError(line: line, message: "Sum of \(total) and \(addend) is too large. The maximum is \(Int64.max).")
+    for step in expression.steps {
+        let right = try evaluateTerm(step.term)
+        switch step.operation {
+        case .add:
+            let (sum, overflow) = total.addingReportingOverflow(right)
+            guard !overflow else {
+                throw SourceError(line: line, message: "Sum of \(total) and \(right) is too large. The maximum is \(Int64.max).")
+            }
+            total = sum
+        case .subtract:
+            let (difference, overflow) = total.subtractingReportingOverflow(right)
+            guard !overflow else {
+                throw SourceError(line: line, message: "Difference of \(total) and \(right) is too small. The minimum is \(Int64.min).")
+            }
+            total = difference
         }
-        total = sum
     }
     return total
 }
