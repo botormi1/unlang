@@ -1,19 +1,10 @@
 # Unlang
 
-## Current lesson · 20 — Private GitHub release
+## Current lesson · 21 — Write down the language rules
 
-Unlang 0.2.0 brings together the pipe syntax and the terminal REPL. The `lesson-20` and `v0.2.0` tags point to the release commit.
+The [Unlang language reference](SPEC.md) follows the existing example from source text to output and records the rules for arithmetic, line breaks, printing, and errors. The interpreter still uses the Unlang 0.2.0 syntax.
 
-Lesson 19 introduced Git as the checkpoint for each finished lesson. The `lesson-19` tag names that stage in the reconstructed history. Build output, Finder metadata, dependency folders, and packaged VS Code extensions are ignored.
-
-```sh
-git status --short
-git log -1 --oneline --decorate
-git show lesson-19:README.md
-git verify-commit lesson-19
-```
-
-`git status` shows local changes. `git log` shows the latest commit and its tag. `git show` reads a file from the tagged checkpoint. `git verify-commit` verifies its OpenPGP signature when the signer's public key is available. The earlier lessons are runnable from their Git tags.
+Try `unlang script.unlang`. The middle expression gives `20` because parentheses group `2 + 3` first, then the next line's `| print` prints the result of multiplying that sum by `4`.
 
 ## Run Unlang
 
@@ -62,6 +53,17 @@ export PATH="$HOME/.local/bin:$PATH"
 From the project root, run `unlang script.unlang`. You can run it from another directory by giving it the path to a source file. Open `script.unlang` in VS Code to see the highlighting for numbers, arithmetic operators, the pipe, `print`, and `::` comments.
 
 ## Earlier lessons
+
+Unlang 0.2.0 brings together the pipe syntax and the terminal REPL. The `lesson-20` and `v0.2.0` tags point to the release commit. Lesson 19 introduced Git checkpoints, and the `lesson-19` tag names that stage in the reconstructed history. Build output, Finder metadata, dependency folders, and packaged VS Code extensions are ignored.
+
+```sh
+git status --short
+git log -1 --oneline --decorate
+git show lesson-19:README.md
+git verify-commit lesson-19
+```
+
+`git status` shows local changes. `git log` shows the latest commit and its tag. `git show` reads a file from the tagged checkpoint. `git verify-commit` verifies its OpenPGP signature when the signer's public key is available.
 
 The lesson tags point to runnable checkpoints. Earlier commits were reconstructed from saved snapshots. They use the dates on which the commits were made. Each checkpoint's README explains how to build and run that version.
 
