@@ -189,7 +189,7 @@ func execute(_ instructions: [LocatedInstruction]) throws {
 }
 
 guard CommandLine.arguments.count == 2 else {
-    FileHandle.standardError.write(Data("Usage: swift Unlang.swift <source-file>\n".utf8))
+    FileHandle.standardError.write(Data("Usage: unlang <source-file>\n".utf8))
     exit(EXIT_FAILURE)
 }
 
