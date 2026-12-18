@@ -92,8 +92,8 @@ func testCases(in work: URL) throws -> [TestCase] {
     let lineEndings = work.appendingPathComponent("line endings.unlang")
     let commentAtEOF = work.appendingPathComponent("comment-at-eof.unlang")
     try Data().write(to: empty)
-    try Data(":: a comment\r\n\t0\t+\t0\t->\tprint\r\n\r\nprint\r\n9 -> print".utf8).write(to: lineEndings)
-    try Data("7 -> print:: zażółć gęślą jaźń".utf8).write(to: commentAtEOF)
+    try Data(":: a comment\r\n\t0\t+\t0\t|\tprint\r\n\r\nprint\r\n9 | print".utf8).write(to: lineEndings)
+    try Data("7 | print:: zażółć gęślą jaźń".utf8).write(to: commentAtEOF)
 
     let usage = ExpectedError.exact("Usage: unlang [--trace] <source-file>\n       unlang --version\n")
 
@@ -111,7 +111,7 @@ func testCases(in work: URL) throws -> [TestCase] {
             stderr: .exact("[trace] line 1: 9 (printing)\n[trace] line 2: 10 (discarded)\n")
         ),
         TestCase(
-            name: "Lesson 10 continues with a leading arrow and keeps bare print separate",
+            name: "Lesson 10 continues with a leading pipe and keeps bare print separate",
             arguments: ["--trace", "tests/fixtures/lesson-10.unlang"],
             stdout: "5\n6\n\n",
             stderr: .exact("""
@@ -150,8 +150,14 @@ func testCases(in work: URL) throws -> [TestCase] {
         ),
         TestCase(
             name: "Lesson 16 groups expressions and supports nested parentheses",
-            arguments: ["lesson.unlang"],
+            arguments: ["tests/fixtures/lesson-16.unlang"],
             stdout: "14\n20\n12\n-3\n8\n"
+        ),
+        TestCase(
+            name: "Lesson 17 uses a pipe on either line and without spaces",
+            arguments: ["--trace", "script.unlang"],
+            stdout: "5\n20\n7\n",
+            stderr: .exact("[trace] line 1: 5 (printing)\n[trace] line 2: 20 (printing)\n[trace] line 4: 7 (printing)\n")
         ),
         TestCase(
             name: "missing closing parenthesis prevents all execution",
@@ -169,7 +175,7 @@ func testCases(in work: URL) throws -> [TestCase] {
             name: "extra closing parenthesis is rejected",
             arguments: ["tests/fixtures/group-extra-close.unlang"],
             status: 1,
-            stderr: .exact("Line 1: Unexpected ')' after the expression. Expected '-> print' or end of line.\n")
+            stderr: .exact("Line 1: Unexpected ')' after the expression. Expected '| print' or end of line.\n")
         ),
         TestCase(
             name: "group can evaluate to a zero divisor",
@@ -295,28 +301,34 @@ func testCases(in work: URL) throws -> [TestCase] {
             stderr: .exact("Line 4: Unknown word 'echo'.\n")
         ),
         TestCase(
-            name: "broken arrow",
+            name: "a separated minus and greater-than sign is invalid",
             arguments: ["tests/fixtures/broken-arrow.unlang"],
             status: 1,
             stderr: .exact("Line 1: Unexpected character '>'.\n")
         ),
         TestCase(
-            name: "missing print after arrow",
+            name: "the former print arrow is rejected",
+            arguments: ["tests/fixtures/removed-arrow.unlang"],
+            status: 1,
+            stderr: .exact("Line 1: Unexpected character '>'.\n")
+        ),
+        TestCase(
+            name: "missing print after pipe",
             arguments: ["tests/fixtures/missing-print.unlang"],
             status: 1,
-            stderr: .exact("Line 1: Expected 'print' after '->'.\n")
+            stderr: .exact("Line 1: Expected 'print' after '|'.\n")
         ),
         TestCase(
-            name: "missing print on continuation reports the arrow line and prevents execution",
+            name: "missing print on continuation reports the pipe line and prevents execution",
             arguments: ["tests/fixtures/continuation-missing-print.unlang"],
             status: 1,
-            stderr: .exact("Line 3: Expected 'print' after '->'.\n")
+            stderr: .exact("Line 3: Expected 'print' after '|'.\n")
         ),
         TestCase(
-            name: "leading arrow after a blank line is invalid",
+            name: "leading pipe after a blank line is invalid",
             arguments: ["tests/fixtures/continuation-after-blank-line.unlang"],
             status: 1,
-            stderr: .exact("Line 3: A leading '->' must immediately follow an expression line without a print destination.\n")
+            stderr: .exact("Line 3: A leading '|' must immediately follow an expression line without a print destination.\n")
         ),
         TestCase(
             name: "overflow in a continued instruction reports the expression line",

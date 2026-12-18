@@ -1,0 +1,4 @@
+2 + 3 | print :: Send the sum to print.
+(2 + 3) * 4
+  | print :: The pipe can start the next line.
+10-3|print :: Spaces around the pipe are optional.

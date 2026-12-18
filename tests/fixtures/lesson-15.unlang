@@ -1,6 +1,6 @@
-7/2->print :: Integer division gives 3 and drops the remainder.
-7 / 2 * 2 -> print
-18 * 2 / 5 -> print
-0 / 5 -> print
+7/2|print :: Integer division gives 3 and drops the remainder.
+7 / 2 * 2 | print
+18 * 2 / 5 | print
+0 / 5 | print
 10 - 9 / 2
-  -> print
+  | print

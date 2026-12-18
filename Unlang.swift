@@ -18,7 +18,7 @@ enum Token: CustomStringConvertible {
     case multiplicativeOperator(MultiplicativeOperator)
     case leftParen
     case rightParen
-    case arrow
+    case pipe
     case printKeyword
     case newline
 
@@ -30,7 +30,7 @@ enum Token: CustomStringConvertible {
         case .multiplicativeOperator(let operation): "'\(operation.rawValue)'"
         case .leftParen: "'('"
         case .rightParen: "')'"
-        case .arrow: "arrow"
+        case .pipe: "'|'"
         case .printKeyword: "print"
         case .newline: "newline"
         }
@@ -74,12 +74,9 @@ func tokenize(_ source: String) throws -> [Token] {
         case ")":
             tokens.append(.rightParen)
         case "-":
-            if index < characters.count, characters[index] == ">" {
-                index += 1
-                tokens.append(.arrow)
-            } else {
-                tokens.append(.additiveOperator(.subtract))
-            }
+            tokens.append(.additiveOperator(.subtract))
+        case "|":
+            tokens.append(.pipe)
         case ":":
             guard index < characters.count, characters[index] == ":" else {
                 throw SourceError(line: line, message: "Expected ':' immediately after ':' to start a comment.")
@@ -212,26 +209,26 @@ func parse(_ tokens: [Token]) throws -> [LocatedInstruction] {
         case .number, .leftParen:
             let expression = try parseExpression(from: &remaining, line: line)
 
-            // A leading arrow on the next line supplies the print destination.
+            // A leading pipe on the next line supplies the print destination.
             if remaining.isEmpty, lastLineRead < lines.count,
-               case .arrow? = lines[lastLineRead].first {
+               case .pipe? = lines[lastLineRead].first {
                 remaining = lines[lastLineRead]
                 lastLineRead += 1
             }
 
             if let next = remaining.popFirst() {
-                guard case .arrow = next else {
-                    throw SourceError(line: line, message: "Unexpected \(next) after the expression. Expected '-> print' or end of line.")
+                guard case .pipe = next else {
+                    throw SourceError(line: line, message: "Unexpected \(next) after the expression. Expected '| print' or end of line.")
                 }
                 guard case .printKeyword? = remaining.popFirst() else {
-                    throw SourceError(line: lastLineRead, message: "Expected 'print' after '->'.")
+                    throw SourceError(line: lastLineRead, message: "Expected 'print' after '|'.")
                 }
                 instruction = .printValue(expression)
             } else {
                 instruction = .discardValue(expression)
             }
-        case .arrow:
-            throw SourceError(line: line, message: "A leading '->' must immediately follow an expression line without a print destination.")
+        case .pipe:
+            throw SourceError(line: line, message: "A leading '|' must immediately follow an expression line without a print destination.")
         default:
             throw SourceError(line: line, message: "Expected a number, '(', or 'print' at the start of the line.")
         }

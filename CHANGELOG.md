@@ -1,5 +1,10 @@
 # Unlang release notes
 
+## Unreleased
+
+- Use `| print` to print an expression. Replace `->` with `|` when running an older script with the current interpreter.
+- Run the current example with `unlang script.unlang`. Earlier lesson snapshots are in `archive/`.
+
 ## 0.1.0
 
 First tested standalone release for macOS.

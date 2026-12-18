@@ -1,16 +1,16 @@
-# Lesson 16 — Parentheses
+# Lesson 17 — Pipe and archive
 
-From this folder, run the archived suite and example.
+Unlang now uses `|` to send a value to `print`. The lesson also moves earlier snapshots into `archive/` and renames the active example to `script.unlang`.
+
+From this folder, build and test the archived interpreter, then run [the example](script.unlang).
 
 ```sh
 swift tests/RunTests.swift
-./.build/unlang --trace lesson.unlang
+./.build/unlang --trace script.unlang
 ```
 
-The suite runs 65 checks using [its own fixtures](tests/fixtures/) and `lesson.unlang`. The example prints `14`, `20`, `12`, `-3`, and `8`.
+The 67 checks use this snapshot's own [fixtures](tests/fixtures/). The example prints `5`, `20`, and `7`. The trace points to line 2 for the second result, where its expression starts.
 
-In [Unlang.swift](Unlang.swift), a factor can be a number or a grouped expression. On `(`, `parseFactor` calls `parseExpression` to read the group and then consumes `)`. The evaluator gets the group’s value before it applies an operator outside that group. So `(2 + 3) * 4` evaluates to `5 * 4`.
+In [Unlang.swift](Unlang.swift), `tokenize` turns one character into a `.pipe` token. The minus case now handles only subtraction. The parser looks for the pipe after an expression or at the very start of the next line. It then expects `print`. The expression and its destination still form one instruction. Update an older script by replacing its print arrows with pipes.
 
-Groups can nest up to 256 levels, and each expression fits on one source line. The print arrow can still go on the next line. A group may produce a negative value, so division also checks for overflow when dividing the smallest `Int64` by `-1`.
-
-The snapshot includes the [VS Code extension](vscode-extension/) and the [installer](scripts/build-and-install.sh). The commands above build locally. Run `./scripts/build-and-install.sh` from this folder to install the archived command in `~/.local/bin` and refresh the local Unlang extension.
+The snapshot includes its [VS Code extension](vscode-extension/) and [installer](scripts/build-and-install.sh). The commands above build locally. Running the installer from this folder also installs the archived command in `~/.local/bin` and refreshes the local highlighting.

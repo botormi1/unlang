@@ -1,5 +1,5 @@
-7 -> print
+7 | print
 
 :: The sum still runs even though we discard it.
 9223372036854775807 + 1
-9 -> print
+9 | print

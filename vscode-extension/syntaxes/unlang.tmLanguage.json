@@ -16,7 +16,7 @@
     },
     {
       "name": "keyword.operator.unlang",
-      "match": "->"
+      "match": "[|]"
     },
     {
       "name": "keyword.operator.arithmetic.unlang",
