@@ -52,6 +52,21 @@ func tokenize(_ source: String) throws -> [Token] {
             }
             index += 1
             tokens.append(.arrow)
+        case ":":
+            guard index < characters.count, characters[index] == ":" else {
+                throw SourceError(line: line, message: "Expected ':' immediately after ':' to start a comment.")
+            }
+            switch tokens.last {
+            case nil, .newline?:
+                break
+            default:
+                throw SourceError(line: line, message: "A comment must start on its own line.")
+            }
+            index += 1
+            while index < characters.count, characters[index] != "\n",
+                  characters[index] != "\r\n", characters[index] != "\r" {
+                index += 1
+            }
         case let digit where digit.isASCII && digit.isNumber:
             while index < characters.count, characters[index].isASCII, characters[index].isNumber {
                 index += 1

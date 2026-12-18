@@ -1,4 +1,4 @@
-# Lesson 3 — From an expression to a value
+# Lesson 4alpha — Comments on their own lines
 
 Run the archived lesson from this folder:
 
@@ -6,52 +6,16 @@ Run the archived lesson from this folder:
 swift Unlang.swift lesson.unlang
 ```
 
-You’ll see `5`, a blank line, then `7`. The sample also contains `10 + 20`, which calculates `30` and discards it. The lesson 2 walkthrough (see `git show lesson-02:README.md`) covers how the parser groups tokens into instructions.
+The sample prints `5` and `7` on consecutive lines. The two `::` lines are comments, and either can be indented with spaces or tabs. In 4alpha, a comment must be the first thing on its line apart from indentation.
 
-## An expression describes how to get a value
+## Follow the new `case ":"` in `tokenize`
 
-The new Swift `Expression` enum has two cases: `.number(String)` for one number and `.addition(String, String)` for two numbers joined by `+`. The tokenizer already knew about `+`. This lesson teaches the parser what the token means between two numbers.
+1. **Look for the second colon.** By the time this branch runs, `index` points just after the first `:`. The `guard` checks that the next character is also `:`, just like the arrow branch checks for `>` immediately after `-`. A lone `:` or `: :` gives an error.
+2. **Check where the comment starts.** `tokens.last` is either the last token the lexer added or `nil`. If it’s `nil`, the lexer has emitted nothing yet. If it’s `.newline`, the lexer has emitted nothing on the current line. Both are valid places for `::`. Leading spaces and tabs don’t change the last token because the tokenizer skips them.
+3. **Skip the comment text.** The lexer moves past the second colon and advances `index` until it reaches a line break or the end of the source. It emits no token for the comment. On the next trip through the outer loop, the existing newline branch emits `.newline` and updates the line number. The parser sees an empty line and moves on.
 
-| Unlang source | Expression the parser builds | Instruction that uses it |
-| --- | --- | --- |
-| `7 -> print` | `.number("7")` | `.printValue` |
-| `2 + 3 -> print` | `.addition("2", "3")` | `.printValue` |
-| `2 + 3` | `.addition("2", "3")` | `.discardValue` |
+That’s the whole change. The parser and evaluator work as they did in lesson 3 (see `git show lesson-03:README.md`).
 
-Notice that the last two lines contain the same expression. The instruction decides what happens to the value after it is calculated. Bare `print` still uses `.printBlankLine` because there is no expression to evaluate.
+## Try one small change
 
-## The parser looks for one `+`
-
-After reading the first number, `parse` peeks at `remaining.first`. If the next token is `.plus`, it consumes the `+` and expects one more number. Otherwise, the first number is the whole expression. Once the expression is complete, the line can end or continue with `-> print`. That’s why `2 + 3 + 4` still gives a syntax error. A second `+` is outside the expression shape this parser knows.
-
-The parser still stores the digits as text. It now also stores each instruction’s original line number in a `LocatedInstruction`. This lets the evaluator report where a number problem happened, even after the parser has skipped blank lines.
-
-## The evaluator calculates and checks the result
-
-`evaluate` turns an `Expression` into a Swift `Int64`. Its local `readNumber` function calls `Int64(digits)`. This returns an optional. If the digits describe a number that fits, the optional contains the value. If the digits are too large, it returns `nil` and `readNumber` throws a `SourceError`. The largest supported value is `9223372036854775807`.
-
-In an addition, both operands can fit even when their sum is too large. This call gives Swift two answers:
-
-```swift
-let (sum, overflow) = left.addingReportingOverflow(right)
-```
-
-`sum` is the value we can use if `overflow` is `false`. If `overflow` is `true`, `evaluate` throws an error instead of using that value. The check gives Unlang a chance to report the problem without crashing the Swift process.
-
-`execute` calls `evaluate` for both `.printValue` and `.discardValue`. With `.discardValue`, `_ = try evaluate(...)` means “calculate it and throw away the result.” The `try` still matters. A silent line can fail if the calculation overflows.
-
-## Try a syntax error and an evaluation error
-
-In a copy of the sample, try these two files separately:
-
-```text
-5 -> print
-7 + -> print
-```
-
-```text
-5 -> print
-9223372036854775807 + 1
-```
-
-In the first file, `parse` finds the missing operand on line 2 and execution never starts. In the second, both lines have valid syntax. You see `5` before the evaluator reaches line 2 and reports the overflow.
+In a copy of the sample, move the first comment onto the same line as `2 + 3 -> print`. Run it again. The lexer now finds `print` as the last token when it reaches `::`, so it reports `A comment must start on its own line.` Lesson 4 will relax that placement rule.
